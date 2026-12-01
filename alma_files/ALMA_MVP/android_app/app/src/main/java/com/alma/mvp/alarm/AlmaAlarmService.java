@@ -70,6 +70,7 @@ public class AlmaAlarmService extends Service {
                 "ALMA:AlarmWakeLock"
         );
 
+        wakeLock.setReferenceCounted(false);
         wakeLock.acquire(60_000L);
 
     }
@@ -96,6 +97,15 @@ public class AlmaAlarmService extends Service {
             if (radio) startRadio10(startId);
             else stopSelf(startId);
         };
+        final String places = intent == null ? null :
+                intent.getStringExtra("alma_wake_places");
+
+        final String tasks = intent == null ? null :
+                intent.getStringExtra("alma_wake_tasks");
+
+        Runnable afterSpeech = () ->
+                executeSpeechTasks(tasks, afterAll);
+
         String greeting;
         if (!reminderText.isEmpty()) {
             greeting = "Alejandro, te recuerdo: " + reminderText + ".";
@@ -108,14 +118,60 @@ public class AlmaAlarmService extends Service {
         saveSpokenHistory(greeting);
         if (weather) {
             speakWithAlmaVoice(greeting, () -> new Thread(() -> {
-                String report = AlmaWakeWeather.todaySummary();
+                String report = com.alma.mvp.AlmaLocalInfoCommand
+                        .weatherSummary(places);
                 saveSpokenHistory(report);
-                speakWithAlmaVoice(report, afterAll);
+                speakWithAlmaVoice(report, afterSpeech);
             }, "ALMA-Weather").start());
         } else {
-            speakWithAlmaVoice(greeting, afterAll);
+            speakWithAlmaVoice(greeting, afterSpeech);
         }
         return START_NOT_STICKY;
+    }
+
+    private void executeSpeechTasks(String tasks, Runnable done) {
+        if (tasks == null || tasks.trim().isEmpty()) {
+            done.run();
+            return;
+        }
+
+        if (wakeLock != null)
+            wakeLock.acquire(360_000L);
+
+        new Thread(() -> {
+            String reply;
+            try {
+                String token = new SecureTokenStore(this).load();
+
+                if (token == null || token.trim().isEmpty())
+                    throw new IllegalStateException("Sin acceso");
+
+                String prompt =
+                    "Ejecuta ahora estas tareas informativas programadas. "
+                    + "Responde cada una en orden, sin omitir ninguna. "
+                    + "Usa lenguaje natural para lectura en voz alta. "
+                    + "No afirmes haber ejecutado acciones externas.\n"
+                    + tasks;
+
+                reply = new AlmaApiClient().chat(
+                    "android_prueba_alarmas_0810",
+                    java.util.UUID.randomUUID().toString(),
+                    prompt,
+                    token
+                );
+
+                if (reply == null || reply.trim().isEmpty())
+                    throw new IllegalStateException("Respuesta vacia");
+
+            } catch (Exception e) {
+                reply = "No pude completar las tareas adicionales "
+                    + "del despertador en este momento.";
+            }
+
+            saveSpokenHistory(reply);
+            speakWithAlmaVoice(reply, done);
+
+        }, "ALMA-Alarm-Tasks").start();
     }
 
     private void saveSpokenHistory(String text) {

@@ -31,6 +31,12 @@ public class AlmaAlarmReceiver extends BroadcastReceiver {
         service.putExtra("alma_wake_radio",
                 intent.getBooleanExtra("alma_wake_radio", false));
 
+        service.putExtra("alma_wake_tasks",
+                intent.getStringExtra("alma_wake_tasks"));
+
+        service.putExtra("alma_wake_places",
+                intent.getStringExtra("alma_wake_places"));
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(service);
         } else {

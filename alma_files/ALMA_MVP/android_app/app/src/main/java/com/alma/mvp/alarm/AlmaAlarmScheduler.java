@@ -38,6 +38,32 @@ public final class AlmaAlarmScheduler {
             boolean includeWeather,
             boolean includeRadio
     ) {
+        return schedule(context, triggerAtMillis,
+                reminderText, includeWeather, includeRadio, "");
+    }
+
+    public static boolean schedule(
+            Context context,
+            long triggerAtMillis,
+            String reminderText,
+            boolean includeWeather,
+            boolean includeRadio,
+            String speechTasks
+    ) {
+        return schedule(context, triggerAtMillis,
+            reminderText, includeWeather, includeRadio,
+            speechTasks, "");
+    }
+
+    public static boolean schedule(
+            Context context,
+            long triggerAtMillis,
+            String reminderText,
+            boolean includeWeather,
+            boolean includeRadio,
+            String speechTasks,
+            String weatherPlaces
+    ) {
         AlarmManager alarmManager =
                 (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
 
@@ -51,6 +77,8 @@ public final class AlmaAlarmScheduler {
         );
         intent.putExtra("alma_wake_weather", includeWeather);
         intent.putExtra("alma_wake_radio", includeRadio);
+        intent.putExtra("alma_wake_tasks", speechTasks);
+        intent.putExtra("alma_wake_places", weatherPlaces);
 
         PendingIntent pendingIntent = PendingIntent.getBroadcast(
                 context,

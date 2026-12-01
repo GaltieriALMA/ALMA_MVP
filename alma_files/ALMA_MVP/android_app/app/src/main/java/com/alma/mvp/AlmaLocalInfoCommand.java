@@ -21,7 +21,7 @@ public final class AlmaLocalInfoCommand {
 
     public static String respond(String message) {
         String timeOrDate = AlmaTimeCommand.respond(message);
-        String weather = AlmaWakeWeather.todaySummary(weatherPlace(message));
+        String weather = weatherSummary(weatherPlaces(message));
         return timeOrDate == null ? weather : timeOrDate + ". " + weather;
     }
 
@@ -40,6 +40,52 @@ public final class AlmaLocalInfoCommand {
             .split("(?iu)\\s+y\\s+(?:decime|dime|contame|pon[eé])\\s+", 2)[0]
             .replaceAll("(?iu)\\s+hoy\\s*$", "")
             .replaceAll("[?!.]+$", "").trim();
+    }
+
+
+    public static String weatherPlaces(String message) {
+        if (message == null) return "";
+
+        String[] parts = message.split(
+            "(?iuU)(?:\\s*[,;]\\s*|\\s+y\\s+)"
+            + "(?=(?:(?:el|la)\\s+)?"
+            + "(?:clima|pronostico|pronóstico|temperatura|tiempo|"
+            + "decime|dime|contame|explicame|"
+            + "enseñame|traducime|poné|pone|reproducí)\\b)"
+        );
+
+        java.util.Set<String> places =
+            new java.util.LinkedHashSet<>();
+
+        for (String part : parts) {
+            if (!isWeatherRequest(part)) continue;
+            String city = weatherPlace(part);
+            places.add(city.isEmpty() ? "Belén de Escobar" : city);
+        }
+
+        return String.join("\n", places);
+    }
+
+    public static String weatherSummary(String places) {
+        if (places == null || places.trim().isEmpty())
+            return AlmaWakeWeather.todaySummary();
+
+        java.util.List<String> reports =
+            new java.util.ArrayList<>();
+
+        for (String city : places.split("\\n")) {
+            String n = Normalizer.normalize(
+                city.toLowerCase(java.util.Locale.ROOT),
+                Normalizer.Form.NFD
+            ).replaceAll("\\p{M}", "").trim();
+
+            reports.add(n.equals("belen de escobar")
+                || n.equals("escobar")
+                ? AlmaWakeWeather.todaySummary()
+                : AlmaWakeWeather.todaySummary(city));
+        }
+
+        return String.join("\n", reports);
     }
 
 }

@@ -1121,7 +1121,9 @@ public class WakeWordService extends Service
                 parsed.triggerAtMillis,
                 parsed.reminderText,
                 wakeOptions.weather,
-                wakeOptions.radio
+                wakeOptions.radio,
+                com.alma.mvp.alarm.AlmaAlarmSpeechTasks.extract(message),
+                AlmaLocalInfoCommand.weatherPlaces(message)
         );
 
         String reply;
