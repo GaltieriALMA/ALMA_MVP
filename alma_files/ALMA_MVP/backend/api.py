@@ -62,6 +62,41 @@ def require_api_key(x_alma_api_key: str | None = Header(default=None, alias="X-A
     if not x_alma_api_key or not secrets.compare_digest(x_alma_api_key, expected):
         raise HTTPException(status_code=401, detail="No autorizado.")
 
+
+class IntentRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=12000)
+
+@app.post("/intent/plan")
+def intent_plan(
+    request: IntentRequest,
+    x_alma_api_key: str | None = Header(
+        default=None, alias="X-ALMA-API-Key"
+    ),
+):
+    require_api_key(x_alma_api_key)
+
+    try:
+        from openai import OpenAI
+        from backend.intent_router import interpret
+
+        client = OpenAI(
+            api_key=alma.provider.openai.api_key,
+            timeout=25.0,
+            max_retries=0
+        )
+
+        return interpret(
+            client,
+            alma.provider.openai.model,
+            request.message
+        )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Interprete temporalmente no disponible."
+        ) from exc
+
 @app.post("/transcribe")
 def transcribe_audio(
     request: TranscriptionRequest,
