@@ -20,6 +20,17 @@ public final class AlmaLocalInfoCommand {
     }
 
     public static String respond(String message) {
+        try {
+            return executeWeatherRequest(message);
+        } catch (RuntimeException e) {
+            android.util.Log.e("ALMA-Coordinator",
+                "Error recuperable en consulta meteorologica", e);
+            return "No pude completar la consulta del clima. "
+                + "Sigo disponible para ayudarte.";
+        }
+    }
+
+    private static String executeWeatherRequest(String message) {
         String timeOrDate = AlmaTimeCommand.respond(message);
         String weather = weatherSummary(weatherPlaces(message));
         return timeOrDate == null ? weather : timeOrDate + ". " + weather;
@@ -47,11 +58,11 @@ public final class AlmaLocalInfoCommand {
         if (message == null) return "";
 
         String[] parts = message.split(
-            "(?iuU)(?:\\s*[,;]\\s*|\\s+y\\s+)"
+            "(?iu)(?:\\s*[,;]\\s*|\\s+y\\s+)"
             + "(?=(?:(?:el|la)\\s+)?"
             + "(?:clima|pronostico|pronóstico|temperatura|tiempo|"
             + "decime|dime|contame|explicame|"
-            + "enseñame|traducime|poné|pone|reproducí)\\b)"
+            + "enseñame|traducime|poné|pone|reproducí)(?![\\p{L}\\p{M}\\p{N}_]))"
         );
 
         java.util.Set<String> places =

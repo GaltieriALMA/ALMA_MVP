@@ -7,6 +7,64 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 public class AlmaApiClient {
+    public org.json.JSONArray planIntent(
+            String message, String token) throws Exception {
+
+        if (token == null || token.trim().isEmpty())
+            throw new IOException("Falta acceso a ALMA");
+
+        HttpURLConnection c = (HttpURLConnection)
+            new URL(ApiConfig.BASE_URL + "/intent/plan")
+                .openConnection();
+
+        try {
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(90000);
+            c.setReadTimeout(120000);
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type",
+                "application/json; charset=UTF-8");
+            c.setRequestProperty("X-ALMA-API-Key", token);
+
+            JSONObject payload = new JSONObject();
+            payload.put("message", message);
+
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(payload.toString()
+                    .getBytes(StandardCharsets.UTF_8));
+            }
+
+            int status = c.getResponseCode();
+
+            if (status != 200)
+                throw new IOException(
+                    "Interprete HTTP " + status);
+
+            StringBuilder body = new StringBuilder();
+
+            try (BufferedReader r = new BufferedReader(
+                    new InputStreamReader(
+                        c.getInputStream(),
+                        StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null)
+                    body.append(line);
+            }
+
+            org.json.JSONArray steps =
+                new JSONObject(body.toString())
+                    .getJSONArray("steps");
+
+            if (steps.length() == 0 || steps.length() > 12)
+                throw new IOException("Plan invalido");
+
+            return steps;
+
+        } finally {
+            c.disconnect();
+        }
+    }
+
     public String chat(String userId, String sessionId, String message, String accessToken) throws Exception {
         URL url = new URL(ApiConfig.BASE_URL + "/chat");
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();

@@ -13,11 +13,11 @@ public final class AlmaAlarmSpeechTasks {
         if (message == null) return "";
 
         String[] parts = message.split(
-            "(?iuU)(?:\\s*[,;]\\s*|\\s+(?:y\\s+)?)"
+            "(?iu)(?:\\s*[,;]\\s*|\\s+(?:y\\s+)?)"
             + "(?=(?:contame|cuéntame|cuentame|decime|dime|"
             + "explicame|explícame|traducime|tradúceme|"
             + "enseñame|enséñame|recordame|acordame|"
-            + "avisame|poné|pone|reproducí|reproduce)\\b)"
+            + "avisame|poné|pone|reproducí|reproduce)(?![\\p{L}\\p{M}\\p{N}_]))"
         );
 
         List<String> tasks = new ArrayList<>();

@@ -15,15 +15,15 @@ android {
         applicationId = "com.alma.mvp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 69
-        versionName = "0.8.16-correcciones-integradas-prueba"
+        versionCode = 71
+        versionName = "0.8.18-semántica-prueba"
         buildConfigField("String", "ALMA_BASE_URL", "\"$almaBaseUrl\"")
         manifestPlaceholders["usesCleartext"] = "false"
     }
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".correcciones.prueba"
-            resValue("string", "nombre_alma_prueba", "ALMA CORRECCIONES 0.8.16")
+            resValue("string", "nombre_alma_prueba", "ALMA CORRECCIONES 0.8.18")
             manifestPlaceholders["usesCleartext"] = "true"
         }
         getByName("release") {
