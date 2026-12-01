@@ -1961,6 +1961,10 @@ protected void onResume() {
             return;
         }
 
+        if (!isImage && handleLocalAlarmCommand(message, token)) {
+            return;
+        }
+
         // El clima tiene prioridad para evitar responder solo la hora en "hora y clima".
         if (!isImage && AlmaLocalInfoCommand.isWeatherRequest(message)
                 && AlmaAlarmCommand.parse(message) == null) {
@@ -1976,7 +1980,7 @@ protected void onResume() {
         }
 
         if (!isImage) {
-            String timeReply = AlmaTimeCommand.respond(message);
+            String timeReply = AlmaTimeCommand.respondDirect(message);
             if (timeReply != null) {
                 append("Vos: " + message);
                 messageInput.setText("");
@@ -1992,10 +1996,6 @@ protected void onResume() {
         }
 
         if (!isImage && handleLocalTvCommand(message, token)) {
-            return;
-        }
-
-        if (!isImage && handleLocalAlarmCommand(message, token)) {
             return;
         }
 
@@ -2023,7 +2023,7 @@ protected void onResume() {
 
         new Thread(() -> {
             try {
-                String reply = message.startsWith("__IMAGE__:") ? api.chatWithImage(userId, sessionId, "Mirá esta imagen y contame qué ves", message.substring(10), "image/jpeg", token) : api.chat(userId, sessionId, message, token);
+                String reply = message.startsWith("__IMAGE__:") ? api.chatWithImage(userId, sessionId, "Mirá esta imagen y contame qué ves", message.substring(10), "image/jpeg", token) : api.chat(userId, sessionId, AlmaTimeCommand.withClockContext(message), token);
                 if (openYoutubeReply(reply)) { runOnUiThread(() -> sendButton.setEnabled(true)); return; }
                 byte[] audio = api.tts(reply, token);
 

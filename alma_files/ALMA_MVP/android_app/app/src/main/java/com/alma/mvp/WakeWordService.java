@@ -1424,6 +1424,10 @@ public class WakeWordService extends Service
             return;
         }
 
+        if (handleAlarmCommand(message)) {
+            return;
+        }
+
         // En modo manos libres, consultar clima en un hilo de trabajo.
         if (AlmaLocalInfoCommand.isWeatherRequest(message)) {
             speaking = true;
@@ -1436,14 +1440,10 @@ public class WakeWordService extends Service
             return;
         }
 
-        String timeReply = AlmaTimeCommand.respond(message);
+        String timeReply = AlmaTimeCommand.respondDirect(message);
         if (timeReply != null) {
             saveVoiceHistory("Vos: " + message + "\n\nALMA: " + timeReply);
             speakAlmaText(timeReply, this::resumeConversationListening);
-            return;
-        }
-
-        if (handleAlarmCommand(message)) {
             return;
         }
 
@@ -1489,7 +1489,7 @@ public class WakeWordService extends Service
                 String reply = api.chat(
                         userId,
                         sessionId,
-                        message,
+                        AlmaTimeCommand.withClockContext(message),
                         token
                 );
 

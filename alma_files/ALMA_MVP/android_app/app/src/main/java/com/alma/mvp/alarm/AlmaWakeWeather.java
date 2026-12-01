@@ -21,9 +21,76 @@ public final class AlmaWakeWeather {
             + "&timezone=America%2FArgentina%2FBuenos_Aires&forecast_days=1";
 
     public static String todaySummary() {
+        return forecast("Belén de Escobar", -34.34602, -58.79442);
+    }
+
+    public static String todaySummary(String place) {
+        if (place == null || place.trim().isEmpty())
+            return todaySummary();
+
+        if (place.matches("(?i)brasil|brazil"))
+            return "¿De qué ciudad de Brasil querés saber el clima?";
+
+        HttpURLConnection c = null;
+        try {
+            String query = java.net.URLEncoder.encode(place, "UTF-8");
+            c = (HttpURLConnection) new URL(
+                "https://geocoding-api.open-meteo.com/v1/search?name="
+                + query + "&count=10&language=es"
+            ).openConnection();
+            c.setConnectTimeout(7000);
+            c.setReadTimeout(7000);
+
+            StringBuilder data = new StringBuilder();
+            try (BufferedReader r = new BufferedReader(
+                new InputStreamReader(c.getInputStream(),
+                    StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null)
+                    data.append(line);
+            }
+
+            org.json.JSONArray results =
+                new JSONObject(data.toString()).optJSONArray("results");
+
+            if (results == null || results.length() == 0)
+                return "No encontré esa ciudad: " + place;
+
+            JSONObject city = results.getJSONObject(0);
+
+            if (results.length() > 1) {
+                JSONObject second = results.getJSONObject(1);
+                long a = city.optLong("population", 0);
+                long b = second.optLong("population", 0);
+
+                if (a < 100000 || a < 10 * Math.max(1, b))
+                    return "Encontré varias ubicaciones para "
+                        + place + ". Indicame también el país o provincia.";
+            }
+
+            String name = city.getString("name");
+            String country = city.optString("country", "");
+            if (!country.isEmpty()) name += ", " + country;
+
+            return forecast(name,
+                city.getDouble("latitude"),
+                city.getDouble("longitude"));
+
+        } catch (Exception e) {
+            return "No pude localizar " + place + " en este momento.";
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private static String forecast(String place, double lat, double lon) {
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(FORECAST_URL).openConnection();
+            connection = (HttpURLConnection) new URL("https://api.open-meteo.com/v1/forecast"
+                + "?latitude=" + lat + "&longitude=" + lon
+                + "&current=temperature_2m,weather_code"
+                + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                + "&timezone=auto&forecast_days=1").openConnection();
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(7000);
             connection.setReadTimeout(7000);
@@ -49,12 +116,12 @@ public final class AlmaWakeWeather {
             int rain = daily.getJSONArray("precipitation_probability_max").getInt(0);
             String description = descriptionFor(code);
             return String.format(Locale.forLanguageTag("es-AR"),
-                    "En Belén de Escobar hay %d grados y %s. "
+                    "En %s hay %d grados y %s. "
                     + "Para hoy se esperan una mínima de %d y una máxima de %d grados. "
                     + "La probabilidad máxima de precipitación es del %d por ciento.",
-                    currentTemp, description, minTemp, maxTemp, rain);
+                    place, currentTemp, description, minTemp, maxTemp, rain);
         } catch (Exception ignored) {
-            return "No pude consultar el tiempo de Belén de Escobar ahora.";
+            return "No pude consultar el tiempo de " + place + " ahora.";
         } finally {
             if (connection != null) connection.disconnect();
         }
