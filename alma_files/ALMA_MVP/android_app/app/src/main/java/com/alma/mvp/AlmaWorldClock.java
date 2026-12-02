@@ -30,6 +30,12 @@ public final class AlmaWorldClock {
             return "Hora local: " + format(
                 now, ZoneId.systemDefault().getId());
 
+        String country =
+            AlmaCountryClock.resolve(place, now);
+
+        if (country != null)
+            return country;
+
         HttpURLConnection c = null;
 
         try {

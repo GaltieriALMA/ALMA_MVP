@@ -124,6 +124,61 @@ public class AlmaAlarmService extends Service {
             greeting = hello + ", Alejandro. Es hora de despertarse.";
         }
         saveSpokenHistory(greeting);
+
+        String original = intent == null ? null :
+            intent.getStringExtra("alma_original_request");
+
+        if (original != null && !original.trim().isEmpty()) {
+
+            speakWithAlmaVoice(greeting, () -> {
+
+                if (wakeLock != null)
+                    wakeLock.acquire(360000L);
+
+                new Thread(() -> {
+
+                    String report;
+
+                    try {
+                        String token =
+                            new SecureTokenStore(this).load();
+
+                        report = com.alma.mvp.AlmaReadOnlyCoordinator
+                            .replyScheduled(this,
+                                new AlmaApiClient(),
+                                original, token);
+
+                    } catch (Exception e) {
+
+                        if (weather) {
+                            String fallback =
+                                com.alma.mvp.AlmaLocalInfoCommand
+                                    .weatherSummary(places);
+
+                            saveSpokenHistory(fallback);
+                            speakWithAlmaVoice(
+                                fallback, afterSpeech);
+                        } else {
+                            afterSpeech.run();
+                        }
+
+                        return;
+                    }
+
+                    if (report == null || report.trim().isEmpty()) {
+                        afterAll.run();
+                        return;
+                    }
+
+                    saveSpokenHistory(report);
+                    speakWithAlmaVoice(report, afterAll);
+
+                }, "ALMA-ScheduledCoordinator").start();
+            });
+
+            return START_NOT_STICKY;
+        }
+
         if (weather) {
             speakWithAlmaVoice(greeting, () -> new Thread(() -> {
                 String report = com.alma.mvp.AlmaLocalInfoCommand

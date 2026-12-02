@@ -351,6 +351,53 @@ public final class AlmaReadOnlyCoordinator {
                     message, token);
         }
 
+
+        return executeSteps(context, api,
+            userId, sessionId, steps, token);
+    }
+
+    public static String replyScheduled(
+            android.content.Context context,
+            AlmaApiClient api,
+            String message,
+            String token) throws Exception {
+
+        JSONArray plan = api.planIntent(
+            "La alarma ya sono. Identifica todas las "
+            + "tareas informativas solicitadas para el despertar. "
+            + "Separa cada ciudad, traduccion, lista e historia. "
+            + "No programes otra alarma. "
+            + "La radio se controla por separado.\n"
+            + "Solicitud original:\n" + message, token);
+
+        JSONArray tasks = new JSONArray();
+
+        for (int i = 0; i < plan.length(); i++) {
+
+            JSONObject step = plan.getJSONObject(i);
+            String kind = step.getString("kind");
+
+            if ("alarma".equals(kind)
+                    || "radio".equals(kind))
+                continue;
+
+            tasks.put(step);
+        }
+
+        return executeSteps(context, api,
+            "android_prueba_alarmas_0810",
+            java.util.UUID.randomUUID().toString(),
+            tasks, token);
+    }
+
+    private static String executeSteps(
+            android.content.Context context,
+            AlmaApiClient api,
+            String userId,
+            String sessionId,
+            JSONArray steps,
+            String token) throws Exception {
+
         List<Callable<AlmaTaskRunner.Result>> tasks =
             new ArrayList<>();
 
