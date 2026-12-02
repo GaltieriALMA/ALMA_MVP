@@ -81,6 +81,152 @@ public class WakeWordService extends Service
         }
     };
 
+
+    private boolean initiativePreparing = false;
+    private long nextInitiativeAttempt = 0L;
+
+    private boolean canOfferInitiative() {
+
+        if (destroyed || speaking || conversationActive
+                || currentPlayer != null
+                || voskWakeWord == null
+                || alarmVoicePending()
+                || pendingComposeDraft != null
+                || pendingCalendarDraft != null
+                || pendingCall != null
+                || pendingContactMessage != null
+                || pendingMessageContact != null
+                || com.alma.mvp.alarm.AlmaAlarmService.isActive()
+                || !AlmaInitiativeControl.enabled(this))
+            return false;
+
+        if (getSharedPreferences("alma_runtime", MODE_PRIVATE)
+                .getBoolean("meeting_mode", false))
+            return false;
+
+        int hour = java.time.ZonedDateTime.now().getHour();
+
+        if (hour < 9 || hour >= 21)
+            return false;
+
+        if (System.currentTimeMillis()
+                - lastWakeAcceptedAt < 60000L)
+            return false;
+
+        android.os.PowerManager power =
+            getSystemService(android.os.PowerManager.class);
+
+        android.media.AudioManager audio =
+            getSystemService(android.media.AudioManager.class);
+
+        NotificationManager notifications =
+            getSystemService(NotificationManager.class);
+
+        return power != null && !power.isInteractive()
+            && audio != null && !audio.isMusicActive()
+            && audio.getMode() ==
+                android.media.AudioManager.MODE_NORMAL
+            && notifications != null
+            && notifications.getCurrentInterruptionFilter()
+                == NotificationManager.INTERRUPTION_FILTER_ALL;
+    }
+
+    private final Runnable initiativeReview = new Runnable() {
+        @Override
+        public void run() {
+            if (destroyed) return;
+
+            try {
+                reviewInitiative();
+            } catch (Exception e) {
+                android.util.Log.w("ALMA-Initiative",
+                    "Revision no disponible", e);
+            } finally {
+                if (!destroyed)
+                    handler.postDelayed(this, 300000L);
+            }
+        }
+    };
+
+    private void reviewInitiative() throws Exception {
+
+        if (initiativePreparing || !canOfferInitiative()
+                || System.currentTimeMillis()
+                    < nextInitiativeAttempt)
+            return;
+
+        AlmaPendingQuestions q =
+            AlmaReadOnlyCoordinator.questions(this);
+
+        String pending = q.ready(System.currentTimeMillis());
+
+        if (pending == null)
+            return;
+
+        final String invitation =
+            "Hola. Tengo una consulta pendiente. "
+            + "Cuando puedas, preguntame que necesito saber.";
+
+        initiativePreparing = true;
+
+        nextInitiativeAttempt =
+            System.currentTimeMillis() + 900000L;
+
+        new Thread(() -> {
+
+            byte[] prepared = null;
+
+            try {
+                String token = tokenStore.load();
+
+                if (token != null && !token.trim().isEmpty())
+                    prepared = api.tts(invitation, token);
+
+            } catch (Exception e) {
+                android.util.Log.w("ALMA-Initiative",
+                    "Voz no disponible", e);
+            }
+
+            final byte[] speech = prepared;
+
+            handler.post(() -> {
+
+                initiativePreparing = false;
+
+                if (speech == null || speech.length == 0
+                        || !canOfferInitiative())
+                    return;
+
+                try {
+                    if (!pending.equals(q.peek()))
+                        return;
+
+                    String claimed = q.claimForConversation(
+                        System.currentTimeMillis(),
+                        AlmaInitiativeControl.enabled(this),
+                        false,
+                        java.time.ZoneId.systemDefault());
+
+                    if (claimed == null)
+                        return;
+
+                    speaking = true;
+                    voskWakeWord.stopListening();
+
+                    saveVoiceHistory(
+                        "ALMA [iniciativa]: " + invitation);
+
+                    playAudio(speech, this::resetToWakeMode);
+
+                } catch (Exception e) {
+                    speaking = false;
+                    resetToWakeMode();
+                }
+            });
+
+        }, "ALMA-Initiative").start();
+    }
+
     private volatile byte[] wakeAckAudio;
     private static final long WAKE_SECURITY_COOLDOWN_MS = 4000L;
     private static final long ACTION_CONFIRMATION_TTL_MS = 45000L;
@@ -108,6 +254,8 @@ public class WakeWordService extends Service
         preloadWakeAcknowledgement();
         voskWakeWord.startWake();
         handler.postDelayed(wakeFullReset, WAKE_FULL_RESET_MS);
+        handler.postDelayed(initiativeReview, 60000L);
+
     }
 
     @Override

@@ -28,6 +28,13 @@ import java.util.Locale;
 
 public class AlmaAlarmService extends Service {
 
+    private static volatile boolean active = false;
+
+    public static boolean isActive() {
+        return active;
+    }
+
+
     private static final String CHANNEL_ID = "alma_alarm_channel";
     private static final int NOTIFICATION_ID = 7001;
     private static final String ACTION_STOP_RADIO = "com.alma.mvp.alarm.STOP_RADIO";
@@ -43,6 +50,7 @@ public class AlmaAlarmService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        active = true;
 
         createNotificationChannel();
 
@@ -348,6 +356,7 @@ public class AlmaAlarmService extends Service {
             wakeLock.release();
         }
 
+        active = false;
         super.onDestroy();
     }
 
