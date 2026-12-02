@@ -2011,7 +2011,7 @@ protected void onResume() {
 
         new Thread(() -> {
             try {
-                String reply = message.startsWith("__IMAGE__:") ? api.chatWithImage(userId, sessionId, "Mirá esta imagen y contame qué ves", message.substring(10), "image/jpeg", token) : AlmaReadOnlyCoordinator.reply(api, userId, sessionId, message, token);
+                String reply = message.startsWith("__IMAGE__:") ? api.chatWithImage(userId, sessionId, "Mirá esta imagen y contame qué ves", message.substring(10), "image/jpeg", token) : AlmaReadOnlyCoordinator.reply(getApplicationContext(), api, userId, sessionId, message, token);
                 if (openYoutubeReply(reply)) { runOnUiThread(() -> sendButton.setEnabled(true)); return; }
                 byte[] audio = api.tts(reply, token);
 

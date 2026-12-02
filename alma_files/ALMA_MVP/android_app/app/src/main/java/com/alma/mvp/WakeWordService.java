@@ -1477,6 +1477,7 @@ public class WakeWordService extends Service
 
             try {
                 String reply = AlmaReadOnlyCoordinator.reply(
+                        getApplicationContext(),
                         api,
                         userId,
                         sessionId,
