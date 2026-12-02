@@ -29,14 +29,14 @@ public final class AlmaReadOnlyCoordinator {
 
     private static void rememberQuestion(
             android.content.Context context,
-            String question) {
+            String question, String taskContext) {
 
         if (question == null
-                || !question.trim().endsWith("?"))
+                || question.trim().isEmpty())
             return;
 
         try {
-            if (questions(context).offer(question))
+            if (questions(context).offer(question, taskContext))
                 android.util.Log.i("ALMA-Initiative",
                     "Nueva pregunta pendiente");
 
@@ -96,7 +96,11 @@ public final class AlmaReadOnlyCoordinator {
 
     private static String handlePendingQuestion(
             android.content.Context context,
-            String message) {
+            AlmaApiClient api,
+            String userId,
+            String sessionId,
+            String message,
+            String token) {
 
         if (message == null) return null;
 
@@ -121,13 +125,21 @@ public final class AlmaReadOnlyCoordinator {
         if (response.matches()) {
 
             try {
-                if (questions(context).answer(
-                        response.group(1)))
-                    return "Gracias. Guarde tu respuesta "
-                        + "junto con mi pregunta.";
+                AlmaPendingQuestions q = questions(context);
+                String savedContext;
+                String pending;
+                synchronized (q) {
+                    savedContext = q.peekContext();
+                    pending = q.peek();
+                    if (!q.answer(response.group(1)))
+                        return "No pude registrar la respuesta.";
+                }
 
-                return "No tengo una pregunta pendiente "
-                    + "o la respuesta no es valida.";
+                return resumeClarification(context, api,
+                    userId, sessionId, pending,
+                    response.group(1), savedContext, token);
+
+
 
             } catch (Exception e) {
                 return "No pude guardar tu respuesta.";
@@ -175,6 +187,63 @@ public final class AlmaReadOnlyCoordinator {
         }
     }
 
+
+    private static String resumeClarification(
+            android.content.Context context,
+            AlmaApiClient api,
+            String userId,
+            String sessionId,
+            String question,
+            String response,
+            String savedContext,
+            String token) {
+
+        String ack = "Gracias. Guarde tu respuesta.";
+
+        if (savedContext == null)
+            return ack;
+
+        try {
+            JSONObject data = new JSONObject(savedContext);
+            JSONArray previous = data.getJSONArray("plan");
+
+            if (previous.length() != 1
+                    || !"aclaracion".equals(
+                        previous.getJSONObject(0).getString("kind")))
+                return ack + " Falta retomar el plan multiple.";
+
+            data.put("question", question);
+            data.put("answer", response);
+
+            JSONArray revised = api.planIntent(
+                "Retoma exclusivamente la consulta pendiente "
+                + "usando la respuesta como dato contextual. "
+                + "Solo permite consultas de hora y clima. "
+                + "No agregues otras acciones.\n"
+                + data.toString(), token);
+
+            if (revised.length() == 0 || revised.length() > 12)
+                return ack + " No pude completar la consulta.";
+
+            for (int i = 0; i < revised.length(); i++) {
+                JSONObject step = revised.getJSONObject(i);
+                String kind = step.getString("kind");
+
+                if (!"hora".equals(kind) && !"clima".equals(kind))
+                    return ack + " Necesito revisar la tarea pendiente.";
+
+                if (step.getJSONArray("locations").length() == 0)
+                    return ack + " Falta precisar la ubicacion.";
+            }
+
+            return ack + "\n" + executeSteps(context, api,
+                userId, sessionId, revised,
+                data.getString("original"), token);
+
+        } catch (Exception e) {
+            return ack + " No pude retomar la consulta.";
+        }
+    }
 
     private static JSONArray applyLearnedKnowledge(
             android.content.Context context,
@@ -304,7 +373,8 @@ public final class AlmaReadOnlyCoordinator {
             return initiativeReply;
 
         String questionReply =
-            handlePendingQuestion(context, message);
+            handlePendingQuestion(context, api,
+                userId, sessionId, message, token);
 
         if (questionReply != null)
             return questionReply;
@@ -320,6 +390,11 @@ public final class AlmaReadOnlyCoordinator {
                 + "\\nSon registros de resultados anteriores."
                 + " No garantizan resultados futuros."
                 + " No omitas tareas por fallos anteriores."
+                + "\nLas aclaraciones deben ser preguntas directas al usuario."
+                + " No escribas instrucciones internas como Preguntar o Consultar."
+                + " Ignora ALMA como nombre de activacion al inicio."
+                + " Si una tarea requiere aclaracion, conserva las otras tareas resolubles."
+
 
                 + "\nInterpreta solamente la siguiente solicitud:\n"
                 + message, token);
@@ -353,7 +428,7 @@ public final class AlmaReadOnlyCoordinator {
 
 
         return executeSteps(context, api,
-            userId, sessionId, steps, token);
+            userId, sessionId, steps, message, token);
     }
 
     public static String replyScheduled(
@@ -366,6 +441,14 @@ public final class AlmaReadOnlyCoordinator {
             "La alarma ya sono. Identifica todas las "
             + "tareas informativas solicitadas para el despertar. "
             + "Separa cada ciudad, traduccion, lista e historia. "
+            + "El saludo ya fue realizado. No lo repitas. "
+            + "Separa hora y clima en tareas independientes. "
+            + "Si ambos se solicitan para varias ciudades, "
+            + "incluye todas esas ciudades en ambas tareas. "
+            + "No sustituyas horas internacionales por la hora local. "
+            + "Conserva cuentos, listas y traducciones solicitados. "
+            + "Antes de devolver el plan, verifica que ninguna tarea falte. "
+
             + "No programes otra alarma. "
             + "La radio se controla por separado.\n"
             + "Solicitud original:\n" + message, token);
@@ -387,7 +470,7 @@ public final class AlmaReadOnlyCoordinator {
         return executeSteps(context, api,
             "android_prueba_alarmas_0810",
             java.util.UUID.randomUUID().toString(),
-            tasks, token);
+            tasks, message, token);
     }
 
     private static String executeSteps(
@@ -396,6 +479,7 @@ public final class AlmaReadOnlyCoordinator {
             String userId,
             String sessionId,
             JSONArray steps,
+            String originalRequest,
             String token) throws Exception {
 
         List<Callable<AlmaTaskRunner.Result>> tasks =
@@ -407,6 +491,7 @@ public final class AlmaReadOnlyCoordinator {
         for (int i = 0; i < steps.length(); i++) {
 
             final JSONObject step = steps.getJSONObject(i);
+            final int stepIndex = i;
 
             tasks.add(() -> {
 
@@ -489,7 +574,13 @@ public final class AlmaReadOnlyCoordinator {
                             "Conocimiento no disponible", e);
                     }
 
-                    rememberQuestion(context, request);
+                    JSONObject taskContext = new JSONObject();
+                    taskContext.put("original", originalRequest);
+                    taskContext.put("plan", steps);
+                    taskContext.put("pending_index", stepIndex);
+
+                    rememberQuestion(context, request,
+                        taskContext.toString());
 
                     return new AlmaTaskRunner.Result(
                         false, request);

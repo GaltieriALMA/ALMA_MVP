@@ -49,6 +49,12 @@ public final class AlmaPendingQuestions {
 
     public synchronized boolean offer(String question)
             throws IOException {
+        return offer(question, "");
+    }
+
+    public synchronized boolean offer(
+            String question, String context)
+            throws IOException {
 
         if (question == null
                 || question.trim().isEmpty()
@@ -57,13 +63,36 @@ public final class AlmaPendingQuestions {
 
         Properties p = load();
 
-        if (p.containsKey("question"))
-            return false;
-
         if (learnedAnswerFor(question) != null)
             return false;
 
+        String active = p.getProperty("question");
+
+        if (active != null) {
+            String key = normalizeQuestion(question);
+
+            if (key.equals(normalizeQuestion(active)))
+                return false;
+
+            for (int i = 0; i < 15; i++) {
+                String slot = "queue." + i;
+                String queued = p.getProperty(slot);
+
+                if (queued == null) {
+                    p.setProperty(slot, question.trim());
+                    saveContext(p, question, context);
+                    save(p);
+                    return true;
+                }
+
+                if (key.equals(normalizeQuestion(queued)))
+                    return false;
+            }
+            return false;
+        }
+
         p.setProperty("question", question.trim());
+        saveContext(p, question, context);
         p.setProperty("after", "0");
 
         save(p);
@@ -118,8 +147,16 @@ public final class AlmaPendingQuestions {
         long after = Long.parseLong(
             p.getProperty("after", "0"));
 
-        if (question == null || now < after)
+        long nextInitiative = Long.parseLong(
+            p.getProperty("next_initiative", "0"));
+
+        if (question == null
+                || now < after
+                || now < nextInitiative)
             return null;
+
+        p.setProperty("next_initiative",
+            Long.toString(now + 86400000L));
 
         p.setProperty("after",
             Long.toString(now + 86400000L));
@@ -171,8 +208,7 @@ public final class AlmaPendingQuestions {
         p.setProperty("learned_question", question);
         p.setProperty("learned_answer", response.trim());
 
-        p.remove("question");
-        p.remove("after");
+        advance(p);
 
         save(p);
         return true;
@@ -237,13 +273,52 @@ public final class AlmaPendingQuestions {
             + p.getProperty("learned_answer", "");
     }
 
+    private void saveContext(Properties p,
+            String question, String context) {
+        if (context != null && !context.isEmpty())
+            p.setProperty("context." + normalizeQuestion(question),
+                context);
+    }
+
+    public synchronized String peekContext()
+            throws IOException {
+        Properties p = load();
+        String question = p.getProperty("question");
+        if (question == null) return null;
+        return p.getProperty(
+            "context." + normalizeQuestion(question));
+    }
+
+    private void advance(Properties p) {
+        String previous = p.getProperty("question");
+        if (previous != null)
+            p.remove("context." + normalizeQuestion(previous));
+
+        String next = p.getProperty("queue.0");
+
+        if (next == null)
+            p.remove("question");
+        else
+            p.setProperty("question", next);
+
+        p.remove("after");
+
+        for (int i = 0; i < 14; i++) {
+            String value = p.getProperty("queue." + (i + 1));
+            if (value == null)
+                p.remove("queue." + i);
+            else
+                p.setProperty("queue." + i, value);
+        }
+        p.remove("queue.14");
+    }
+
     public synchronized void resolve()
             throws IOException {
 
         Properties p = load();
 
-        p.remove("question");
-        p.remove("after");
+        advance(p);
 
         save(p);
     }
