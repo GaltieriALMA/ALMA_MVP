@@ -53,6 +53,45 @@ class ConversationEngine:
                     return {"text": reply, "provider": "memory", "valid": stored, "issues": [] if stored else ["memory_not_verified"]}
 
 
+        if classify_memory(message) == "explicit_memory":
+            stored = False
+
+            try:
+                item = self.memory.add(
+                    user_id, "explicit_memory", message
+                )
+
+                memory_id = item.get("id")
+
+                stored = bool(memory_id) and any(
+                    m.get("id") == memory_id
+                    for m in self.memory.list_active(user_id)
+                )
+
+            except Exception:
+                stored = False
+
+            reply = (
+                "Listo. Guarde y verifique tu recuerdo."
+                if stored else
+                "No pude verificar que el recuerdo quedara guardado."
+            )
+
+            self.sessions.append(
+                user_id, session_id, "user", message
+            )
+
+            self.sessions.append(
+                user_id, session_id, "assistant", reply
+            )
+
+            return {
+                "text": reply,
+                "provider": "memory",
+                "valid": stored,
+                "issues": [] if stored else ["memory_not_verified"]
+            }
+
         context = self.context_builder.build(
             user_id,
             message,

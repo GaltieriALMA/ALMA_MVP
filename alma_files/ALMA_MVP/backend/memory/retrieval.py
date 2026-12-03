@@ -34,6 +34,44 @@ class MemoryRetrieval:
             if visual:
                 return visual[:limit]
 
+
+        residence_query = bool(
+            re.search(
+                r"(donde vivo|donde resido|"
+                r"mi localidad|mi domicilio|"
+                r"mi lugar de residencia|"
+                r"en que localidad|en que ciudad)",
+                query_text
+            )
+        )
+
+        if residence_query:
+            residence = []
+
+            for memory in ordered:
+                if memory.get("kind") != "explicit_memory":
+                    continue
+
+                content = _normalize(
+                    memory.get("content", "")
+                )
+
+                if re.search(
+                    r"(vivo en|resido en|"
+                    r"siempre estoy en|"
+                    r"mi localidad es|"
+                    r"mi domicilio es)",
+                    content
+                ) and not re.search(
+                    r"(no vivo|no resido|"
+                    r"ya no vivo|ya no resido)",
+                    content
+                ):
+                    residence.append(memory)
+
+            if residence:
+                return residence[:limit]
+
         scored = []
 
         for memory in ordered:

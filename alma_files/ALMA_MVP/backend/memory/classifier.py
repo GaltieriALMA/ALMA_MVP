@@ -23,6 +23,13 @@ def classify_memory(message: str) -> str:
         "acordate",
         "guardá esto",
         "guarda esto",
+        "guarda en tu memoria",
+        "guardá en tu memoria",
+        "guarda en memoria",
+        "guardá en memoria",
+        "guarda esto en tu memoria",
+        "guardá esto en tu memoria",
+
         "te pido que recuerdes",
     )):
         return "explicit_memory"

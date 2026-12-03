@@ -151,7 +151,9 @@ class SessionManager:
         return data.get(key, {}).get("messages", [])[-limit:]
 
     def search_local(self, user_id, query, limit=5, include_cloud=False):
-        from backend.memory.retrieval import _tokens
+        from backend.memory.retrieval import _tokens, _normalize
+        from backend.memory.classifier import classify_memory
+        import re
 
         if not user_id or "::" in user_id:
             return []
@@ -159,6 +161,18 @@ class SessionManager:
         stop = set("que como cuando donde para por los las del una uno con sobre este esta eso esas me te de el la y a en recordas recuerdas".split())
         words = _tokens(query) - stop
         results = []
+        normalized = _normalize(query)
+
+        recall = bool(re.search(
+            r"record|acord|memoria|te dije|te pedi|cual era|cual es mi",
+            normalized
+        ))
+
+        residence = bool(re.search(
+            r"donde vivo|donde resido|mi localidad|mi domicilio|"
+            r"mi lugar de residencia|en que localidad|en que ciudad",
+            normalized
+        ))
 
         if not words:
             return []
@@ -178,7 +192,27 @@ class SessionManager:
                         answer = following.get("content", "")
 
                 question = item.get("content", "")
+                if classify_memory(question) == "do_not_store":
+                    continue
+
+                user_words = words & _tokens(question)
                 score = len(words & _tokens(question + " " + answer))
+
+                if (recall and user_words and
+                        classify_memory(question) == "explicit_memory"):
+                    score += 1
+
+                statement = _normalize(question)
+
+                if (residence and "?" not in question
+                        and re.search(
+                            r"\b(vivo en|resido en|siempre estoy en|"
+                            r"mi localidad es|mi domicilio es)\b",
+                            statement)
+                        and not re.search(
+                            r"\b(no vivo|no resido|no estoy|ya no|antes vivia)\b",
+                            statement)):
+                    score += len(words) + 2
 
                 if score:
                     results.append({
