@@ -1,4 +1,5 @@
 from backend.memory.classifier import classify_memory
+from backend.validation.improvement_monitor import ImprovementMonitor
 
 
 class ConversationEngine:
@@ -8,6 +9,11 @@ class ConversationEngine:
         self.validator = validator
         self.memory = memory
         self.sessions = sessions
+        from os import getenv
+
+        self.improvement_monitor = ImprovementMonitor(
+            getenv("ALMA_IMPROVEMENT_DB", ":memory:")
+        )
 
     def _is_memory_update(self, message: str) -> bool:
         text = (message or "").lower()
@@ -81,6 +87,7 @@ class ConversationEngine:
         )
 
         ok, issues = self.validator.validate(response)
+        observed_issues = set(issues)
 
         if not ok:
             try:
@@ -89,6 +96,7 @@ class ConversationEngine:
                     message
                 )
                 revised_ok, revised_issues = self.validator.validate(revised)
+                observed_issues.update(revised_issues)
 
                 if revised_ok:
                     response = revised
@@ -103,6 +111,13 @@ class ConversationEngine:
             response = "No puedo responder de forma confiable en este momento."
 
         kind = classify_memory(message)
+
+        proposals = []
+        if kind != "do_not_store":
+            proposals = self.improvement_monitor.observe(
+                observed_issues, user_id
+            )
+
 
         if kind not in {"do_not_store", "session_only"}:
             if self._is_memory_update(message):
@@ -132,9 +147,25 @@ class ConversationEngine:
                 response,
             )
 
+        if proposals:
+            notices = [
+                "Detecté un problema recurrente: "
+                + item["issue"]
+                + ". Mi propuesta: "
+                + item["proposal"]
+                for item in proposals
+            ]
+
+            response += (
+                "\n\nAviso de mejora de ALMA:\n"
+                + "\n".join(notices)
+                + "\nNo realizaré cambios sin tu autorización."
+            )
+
         return {
             "text": response,
             "provider": provider_name,
             "valid": ok,
             "issues": issues,
+            "improvement_proposals": proposals,
         }
