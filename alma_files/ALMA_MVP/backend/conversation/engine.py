@@ -55,7 +55,13 @@ class ConversationEngine:
 
         import json
 
-        historical = self.sessions.search_local(
+        import os
+
+        search = self.sessions.search_local
+        if os.getenv("ALMA_CLOUD_RECALL", "0") == "1":
+            search = self.sessions.search_history
+
+        historical = search(
             user_id, message, limit=3
         )
 

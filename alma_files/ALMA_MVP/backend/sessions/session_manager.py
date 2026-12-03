@@ -150,7 +150,7 @@ class SessionManager:
         key = f"{user_id}::{session_id}"
         return data.get(key, {}).get("messages", [])[-limit:]
 
-    def search_local(self, user_id, query, limit=5):
+    def search_local(self, user_id, query, limit=5, include_cloud=False):
         from backend.memory.retrieval import _tokens
 
         if not user_id or "::" in user_id:
@@ -163,10 +163,7 @@ class SessionManager:
         if not words:
             return []
 
-        for key, session in self._read().items():
-            owner, sep, sid = key.partition("::")
-            if not sep or owner != user_id:
-                continue
+        for sid, session in self.history_sources(user_id, include_cloud):
 
             messages = session.get("messages", [])
 
@@ -192,5 +189,55 @@ class SessionManager:
                         "score": score
                     })
 
+        unique = {}
+        for r in results:
+            key = (r["session_id"], r["question"], r["answer"], r["at"])
+            unique[key] = r
+
+        results = list(unique.values())
         results.sort(key=lambda r: (r["score"], r["at"]), reverse=True)
         return results[:max(1, min(limit, 10))]
+
+    def cloud_sessions(self, user_id):
+        if not self.use_supabase or not user_id:
+            return
+
+        offset = 0
+
+        while True:
+            rows = self._supabase_request(
+                "GET",
+                {
+                    "select": "id,user_id,session_id,messages",
+                    "user_id": "eq." + user_id,
+                    "order": "id.asc",
+                    "limit": "20",
+                    "offset": str(offset)
+                }
+            ) or []
+
+            if not rows:
+                break
+
+            for row in rows:
+                if row.get("user_id") == user_id:
+                    yield row
+
+            offset += len(rows)
+
+    def history_sources(self, user_id, include_cloud=False):
+        for key, session in self._read().items():
+            owner, sep, sid = key.partition("::")
+            if sep and owner == user_id:
+                yield sid, session
+
+        if include_cloud and self.use_supabase:
+            try:
+                for row in self.cloud_sessions(user_id):
+                    if row.get("user_id") == user_id:
+                        yield row["session_id"], row
+            except Exception as exc:
+                print("ALMA_CLOUD_HISTORY_ERROR:", type(exc).__name__)
+
+    def search_history(self, user_id, query, limit=5):
+        return self.search_local(user_id, query, limit, include_cloud=True)
