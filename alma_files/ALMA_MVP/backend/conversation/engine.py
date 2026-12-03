@@ -83,6 +83,23 @@ class ConversationEngine:
         ok, issues = self.validator.validate(response)
 
         if not ok:
+            try:
+                revised, revised_provider = self.provider.generate(
+                    context + "\nRevisa tu respuesta. Respeta tu identidad, evita inventar informacion y reconoce cualquier incertidumbre.",
+                    message
+                )
+                revised_ok, revised_issues = self.validator.validate(revised)
+
+                if revised_ok:
+                    response = revised
+                    provider_name = revised_provider
+                    ok, issues = True, []
+                else:
+                    issues = revised_issues
+            except Exception:
+                pass
+
+        if not ok:
             response = "No puedo responder de forma confiable en este momento."
 
         kind = classify_memory(message)

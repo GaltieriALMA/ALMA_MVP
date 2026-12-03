@@ -9,6 +9,10 @@ def classify_memory(message: str) -> str:
     )):
         return "do_not_store"
 
+    if text.startswith(("corrección:", "correccion:")):
+        if text.partition(":")[2].strip():
+            return "explicit_memory"
+
     if "?" in text:
         return "session_only"
 
