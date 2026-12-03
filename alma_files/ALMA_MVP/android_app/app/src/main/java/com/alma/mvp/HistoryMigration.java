@@ -90,4 +90,59 @@ public final class HistoryMigration {
             }
         }
     }
+
+    static synchronized void mirrorLatest(
+            SharedPreferences prefs) throws Exception {
+
+        SharedPreferences.Editor edit = prefs.edit();
+        boolean changed = false;
+
+        for (String key : KEYS) {
+
+            if (!prefs.contains(key)) continue;
+
+            String original = prefs.getString(key, "");
+            String target = key + "_encrypted_v1";
+            String purpose = "alma_chat:" + key;
+
+            if (prefs.contains(target)) {
+                String previous = MemoryCrypto.decrypt(
+                    prefs.getString(target, ""), purpose);
+
+                if (original.equals(previous)) continue;
+            }
+
+            String encrypted =
+                MemoryCrypto.encrypt(original, purpose);
+
+            if (!original.equals(
+                    MemoryCrypto.decrypt(encrypted, purpose))) {
+
+                throw new IllegalStateException(
+                    "Verificacion de memoria fallida");
+            }
+
+            edit.putString(target, encrypted);
+            changed = true;
+        }
+
+        if (changed && !edit.commit()) {
+            throw new IllegalStateException(
+                "Copia cifrada no guardada");
+        }
+
+        for (String key : KEYS) {
+            if (!prefs.contains(key)) continue;
+
+            if (!prefs.getString(key, "").equals(
+                    MemoryCrypto.decrypt(
+                        prefs.getString(
+                            key + "_encrypted_v1", ""),
+                        "alma_chat:" + key))) {
+
+                throw new IllegalStateException(
+                    "Copia cifrada inconsistente");
+            }
+        }
+    }
 }

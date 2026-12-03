@@ -12,6 +12,19 @@ public final class ArchiveMigration {
     public static synchronized void stage(
             SQLiteDatabase db) throws Exception {
 
+        synchronizeArchive(db, true);
+    }
+
+    public static synchronized void syncNew(
+            SQLiteDatabase db) throws Exception {
+
+        synchronizeArchive(db, false);
+    }
+
+    private static void synchronizeArchive(
+            SQLiteDatabase db,
+            boolean verifyAll) throws Exception {
+
         db.beginTransaction();
 
         try {
@@ -25,7 +38,12 @@ public final class ArchiveMigration {
 
             try (Cursor c = db.rawQuery(
                     "SELECT id, kind, content, created_at " +
-                    "FROM history ORDER BY id", null)) {
+                    "FROM history " +
+                    (verifyAll ? "" :
+                        "WHERE NOT EXISTS (" +
+                        "SELECT 1 FROM history_encrypted_v1 e " +
+                        "WHERE e.id=history.id) ") +
+                    "ORDER BY id", null)) {
 
                 while (c.moveToNext()) {
 

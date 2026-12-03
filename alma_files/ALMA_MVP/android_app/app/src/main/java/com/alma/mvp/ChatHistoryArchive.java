@@ -37,6 +37,19 @@ public final class ChatHistoryArchive {
             } finally {
                 db.endTransaction();
             }
+
+            try {
+                if (entry == null) {
+                    ArchiveMigration.stage(db);
+                } else {
+                    ArchiveMigration.syncNew(db);
+                }
+            } catch (Exception e) {
+                android.util.Log.e(
+                    "ALMA-Memory",
+                    "Encrypted archive backup failed");
+            }
+
         } finally {
             db.close();
         }

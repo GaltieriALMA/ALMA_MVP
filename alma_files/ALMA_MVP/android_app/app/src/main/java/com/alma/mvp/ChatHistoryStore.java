@@ -38,6 +38,7 @@ public final class ChatHistoryStore {
                     edit.putString("history_pre_0816_diag_backup", raw);
                 edit.putString("history", clean).commit();
             }
+            protectHistory(prefs);
             return clean;
         }
     }
@@ -63,6 +64,7 @@ public final class ChatHistoryStore {
             }
             prefs.edit().putBoolean("archive_pending", pending)
                 .putString("history", pending ? next : trim(next)).commit();
+            protectHistory(prefs);
         }
     }
 
@@ -114,5 +116,17 @@ public final class ChatHistoryStore {
             value = value.substring(cut + 2);
         }
         return value;
+    }
+
+    private static void protectHistory(
+            SharedPreferences prefs) {
+
+        try {
+            HistoryMigration.mirrorLatest(prefs);
+        } catch (Exception e) {
+            android.util.Log.e(
+                "ALMA-Memory",
+                "Encrypted history backup failed");
+        }
     }
 }
