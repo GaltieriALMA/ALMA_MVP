@@ -9,6 +9,12 @@ import java.nio.charset.StandardCharsets;
 public class AlmaApiClient {
     public org.json.JSONArray planIntent(
             String message, String token) throws Exception {
+        return planIntent(message, token, null, null);
+    }
+
+    public org.json.JSONArray planIntent(
+            String message, String token,
+            String userId, String sessionId) throws Exception {
 
         if (token == null || token.trim().isEmpty())
             throw new IOException("Falta acceso a ALMA");
@@ -28,6 +34,10 @@ public class AlmaApiClient {
 
             JSONObject payload = new JSONObject();
             payload.put("message", message);
+            if (userId != null && sessionId != null) {
+                payload.put("user_id", userId);
+                payload.put("session_id", sessionId);
+            }
 
             try (OutputStream out = c.getOutputStream()) {
                 out.write(payload.toString()

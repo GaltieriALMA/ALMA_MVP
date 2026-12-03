@@ -397,7 +397,7 @@ public final class AlmaReadOnlyCoordinator {
 
 
                 + "\nInterpreta solamente la siguiente solicitud:\n"
-                + message, token);
+                + message, token, userId, sessionId);
 
         } catch (Exception e) {
 

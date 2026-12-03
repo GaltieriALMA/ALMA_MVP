@@ -29,8 +29,10 @@ public final class ChatHistoryStore {
         synchronized (LOCK) {
             SharedPreferences prefs = context.getSharedPreferences("alma_chat", Context.MODE_PRIVATE);
             String raw = prefs.getString("history", "");
+            boolean archived = archive(context, raw, null);
+            boolean pending = prefs.getBoolean("archive_pending", false);
             String clean = trim(sanitize(raw == null ? "" : raw.replace("\\n", "\n")));
-            if (!clean.equals(raw)) {
+            if (archived && !pending && !clean.equals(raw)) {
                 SharedPreferences.Editor edit = prefs.edit();
                 if (!prefs.contains("history_pre_0816_diag_backup"))
                     edit.putString("history_pre_0816_diag_backup", raw);
@@ -45,17 +47,26 @@ public final class ChatHistoryStore {
         synchronized (LOCK) {
             SharedPreferences prefs = context.getSharedPreferences("alma_chat", Context.MODE_PRIVATE);
             String previous = prefs.getString("history", "");
+            boolean archived = archive(context, previous, entry);
+            boolean pending = !archived || prefs.getBoolean("archive_pending", false);
             if (previous != null && previous.contains("[DIAG]")
                     && !prefs.contains("history_pre_0816_diag_backup")) {
                 prefs.edit().putString("history_pre_0816_diag_backup", previous).commit();
             }
             String clean = sanitize(previous == null ? "" : previous.replace("\\n", "\n"));
             String next = clean.isEmpty() ? sanitize(entry) : clean + "\n\n" + sanitize(entry);
-            prefs.edit().putString("history", trim(next)).commit();
+
+            if (pending) {
+                String full = sanitizeArchive(previous == null ? "" : previous);
+                String added = sanitizeArchive(entry);
+                next = full.isEmpty() ? added : full + "\\n\\n" + added;
+            }
+            prefs.edit().putBoolean("archive_pending", pending)
+                .putString("history", pending ? next : trim(next)).commit();
         }
     }
 
-    private static String sanitize(String input) {
+    private static String sanitizeArchive(String input) {
         // Limpieza no destructiva de conversaciones: solo descarta entradas
         // internas [DIAG], nunca mensajes del usuario ni respuestas de ALMA.
         StringBuilder visible = new StringBuilder();
@@ -66,6 +77,11 @@ public final class ChatHistoryStore {
         }
         String result = visible.toString().replaceAll("__IMAGE__:[A-Za-z0-9+/=]+", "[Foto]");
         result = result.replaceAll("(?<![A-Za-z0-9+/=])[A-Za-z0-9+/=]{201,}(?![A-Za-z0-9+/=])", "[Contenido codificado omitido]");
+        return result;
+    }
+
+    private static String sanitize(String input) {
+        String result = sanitizeArchive(input);
         if (result.length() <= MAX_ENTRY) return result;
         // Preserve separate messages when importing old history; truncate individual entries only.
         String[] entries = result.split("\n\n", -1);
@@ -75,6 +91,18 @@ public final class ChatHistoryStore {
             out.append(e.length() > MAX_ENTRY ? e.substring(0, MAX_ENTRY) + " [recortado]" : e);
         }
         return out.toString();
+    }
+
+    private static boolean archive(Context context, String initial, String entry) {
+        try {
+            ChatHistoryArchive.append(context,
+                sanitizeArchive(initial == null ? "" : initial),
+                entry == null ? null : sanitizeArchive(entry));
+            return true;
+        } catch (RuntimeException e) {
+            android.util.Log.e("ALMA-Memory", "Archive write failed");
+            return false;
+        }
     }
 
     private static String trim(String value) {

@@ -65,6 +65,8 @@ def require_api_key(x_alma_api_key: str | None = Header(default=None, alias="X-A
 
 class IntentRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
+    user_id: str | None = Field(default=None, min_length=1, max_length=128)
+    session_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 @app.post("/intent/plan")
 def intent_plan(
@@ -85,10 +87,18 @@ def intent_plan(
             max_retries=0
         )
 
+        recent = []
+        if request.user_id and request.session_id:
+            recent = alma.sessions.recent(
+                request.user_id,
+                request.session_id
+            )
+
         return interpret(
             client,
             alma.provider.openai.model,
-            request.message
+            request.message,
+            recent
         )
 
     except Exception as exc:
