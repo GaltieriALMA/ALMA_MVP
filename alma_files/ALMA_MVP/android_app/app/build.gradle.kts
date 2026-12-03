@@ -24,7 +24,7 @@ android {
         getByName("debug") {
             applicationIdSuffix = ".correcciones.prueba"
             resValue("string", "nombre_alma_prueba", "ALMA CORRECCIONES 0.8.20")
-            manifestPlaceholders["usesCleartext"] = "true"
+            manifestPlaceholders["usesCleartext"] = "false"
         }
         getByName("release") {
             applicationIdSuffix = ".antifalsas"

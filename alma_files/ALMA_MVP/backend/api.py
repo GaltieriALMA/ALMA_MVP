@@ -21,6 +21,14 @@ app = FastAPI(
     version="1.0.0",
 )
 
+from backend.security.request_limits import install_request_limits
+
+from backend.security.body_limits import BodyLimitMiddleware
+
+app.add_middleware(BodyLimitMiddleware)
+
+install_request_limits(app)
+
 app.include_router(security_router)
 
 alma = AlmaApplication()
@@ -457,6 +465,21 @@ def chat(
 ):
     require_api_key(x_alma_api_key)
     require_memory_owner(request.user_id)
+
+    if request.image_base64:
+        from backend.security.file_guard import validate_image
+        validate_image(
+            request.image_base64,
+            request.mime_type
+        )
+
+    if request.file_base64:
+        from backend.security.file_guard import validate_file
+        validate_file(
+            request.file_base64,
+            request.file_mime_type
+        )
+
     try:
         if request.file_base64:
             from openai import OpenAI
