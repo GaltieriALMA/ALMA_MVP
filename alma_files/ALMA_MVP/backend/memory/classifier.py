@@ -1,9 +1,6 @@
 def classify_memory(message: str) -> str:
     text = (message or "").lower().strip()
 
-    if "?" in text:
-        return "session_only"
-
     if any(k in text for k in (
         "no recuerdes",
         "no guardes",
@@ -11,6 +8,9 @@ def classify_memory(message: str) -> str:
         "olvida esto",
     )):
         return "do_not_store"
+
+    if "?" in text:
+        return "session_only"
 
     if any(k in text for k in (
         "recordá",

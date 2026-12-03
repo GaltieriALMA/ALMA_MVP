@@ -1928,32 +1928,34 @@ protected void onResume() {
 
     private void sendMessagePayload(String message) {
         final boolean isImage = message.startsWith("__IMAGE__:");
+        final boolean privateTurn =
+            !isImage && HistoryPrivacy.isPrivate(message);
         if (message.isEmpty()) {
             startWakeWordListening();
             return;
         }
 
-        if (!isImage && handleNotificationCommand(message)) {
+        if (!privateTurn && !isImage && handleNotificationCommand(message)) {
             return;
         }
 
-        if (!isImage && handleContactMessageCommand(message)) {
+        if (!privateTurn && !isImage && handleContactMessageCommand(message)) {
             return;
         }
 
-        if (!isImage && handleCallCommand(message)) {
+        if (!privateTurn && !isImage && handleCallCommand(message)) {
             return;
         }
 
-        if (!isImage && handleCalendarCommand(message)) {
+        if (!privateTurn && !isImage && handleCalendarCommand(message)) {
             return;
         }
 
-        if (!isImage && handleNavigationCommand(message)) {
+        if (!privateTurn && !isImage && handleNavigationCommand(message)) {
             return;
         }
 
-        if (!isImage && handleLocalAppLaunchCommand(message)) {
+        if (!privateTurn && !isImage && handleLocalAppLaunchCommand(message)) {
             return;
         }
 
@@ -1964,11 +1966,11 @@ protected void onResume() {
             return;
         }
 
-        if (!isImage && handleLocalAlarmCommand(message, token)) {
+        if (!privateTurn && !isImage && handleLocalAlarmCommand(message, token)) {
             return;
         }
 
-        if (!isImage) {
+        if (!privateTurn && !isImage) {
             String timeReply = AlmaTimeCommand.respondDirect(message);
             if (timeReply != null) {
                 append("Vos: " + message);
@@ -1980,19 +1982,19 @@ protected void onResume() {
             }
         }
 
-        if (!isImage && handleLocalYoutubeCommand(message, token)) {
+        if (!privateTurn && !isImage && handleLocalYoutubeCommand(message, token)) {
             return;
         }
 
-        if (!isImage && handleLocalTvCommand(message, token)) {
+        if (!privateTurn && !isImage && handleLocalTvCommand(message, token)) {
             return;
         }
 
-        if (!isImage && handleRouteMemoryQuestion(message, token)) {
+        if (!privateTurn && !isImage && handleRouteMemoryQuestion(message, token)) {
             return;
         }
 
-        if (!isImage && sendLiveVisionMessage(message, token)) {
+        if (!privateTurn && !isImage && sendLiveVisionMessage(message, token)) {
             return;
         }
 
@@ -2006,19 +2008,21 @@ protected void onResume() {
             }
         }
 
-        append(message.startsWith("__IMAGE__:") ? "Vos: [Foto]" : "Vos: " + message);
+        if (!privateTurn) append(message.startsWith("__IMAGE__:") ? "Vos: [Foto]" : "Vos: " + message);
         messageInput.setText("");
         sendButton.setEnabled(false);
 
         new Thread(() -> {
             try {
-                String reply = message.startsWith("__IMAGE__:") ? api.chatWithImage(userId, sessionId, "Mirá esta imagen y contame qué ves", message.substring(10), "image/jpeg", token) : AlmaReadOnlyCoordinator.reply(getApplicationContext(), api, userId, sessionId, message, token);
-                if (openYoutubeReply(reply)) { runOnUiThread(() -> sendButton.setEnabled(true)); return; }
+                String reply = privateTurn
+                    ? api.chat(userId, sessionId, message, token)
+                    : message.startsWith("__IMAGE__:") ? api.chatWithImage(userId, sessionId, "Mirá esta imagen y contame qué ves", message.substring(10), "image/jpeg", token) : AlmaReadOnlyCoordinator.reply(getApplicationContext(), api, userId, sessionId, message, token);
+                if (!privateTurn && openYoutubeReply(reply)) { runOnUiThread(() -> sendButton.setEnabled(true)); return; }
                 byte[] audio = api.tts(reply, token);
 
                 runOnUiThread(() -> {
                     waitingForResponse = false;
-                    append("ALMA: " + reply);
+                    if (!privateTurn) append("ALMA: " + reply);
                     playAudio(audio);
                 });
             } catch (Exception e) {
@@ -2034,7 +2038,7 @@ protected void onResume() {
                 } else {
                     runOnUiThread(() -> {
                         waitingForResponse = false;
-                        append(
+                        if (!privateTurn) append(
                                 "ALMA ERROR: "
                                         + e.getClass().getSimpleName()
                                         + ": "

@@ -76,6 +76,8 @@ def intent_plan(
     ),
 ):
     require_api_key(x_alma_api_key)
+    if request.user_id is not None:
+        require_memory_owner(request.user_id)
 
     try:
         from openai import OpenAI
@@ -106,6 +108,18 @@ def intent_plan(
             status_code=503,
             detail="Interprete temporalmente no disponible."
         ) from exc
+
+def require_memory_owner(user_id):
+    owner = os.getenv(
+        "ALMA_OWNER_USER_ID",
+        "android_prueba_alarmas_0810"
+    ).strip()
+    if not owner or user_id != owner:
+        raise HTTPException(
+            status_code=403,
+            detail="Acceso a memoria no autorizado."
+        )
+
 
 @app.post("/transcribe")
 def transcribe_audio(
@@ -442,6 +456,7 @@ def chat(
     x_alma_api_key: str | None = Header(default=None, alias="X-ALMA-API-Key"),
 ):
     require_api_key(x_alma_api_key)
+    require_memory_owner(request.user_id)
     try:
         if request.file_base64:
             from openai import OpenAI

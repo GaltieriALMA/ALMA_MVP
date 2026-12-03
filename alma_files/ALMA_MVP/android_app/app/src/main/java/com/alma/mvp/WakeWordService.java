@@ -1533,73 +1533,77 @@ public class WakeWordService extends Service
             return;
         }
 
-        if (handleAlarmVoiceReply(message)) return;
+        final boolean privateTurn = HistoryPrivacy.isPrivate(message);
 
-        if (handleMeetingModeCommand(message)) {
-            return;
-        }
+        if (!privateTurn) {
+            if (handleAlarmVoiceReply(message)) return;
 
-        if (handlePendingContactMessageFlow(message)) {
-            return;
-        }
+            if (handleMeetingModeCommand(message)) {
+                return;
+            }
 
-        if (handlePendingCallFlow(message)) {
-            return;
-        }
+            if (handlePendingContactMessageFlow(message)) {
+                return;
+            }
 
-        if (handlePendingComposeConfirmation(message)) {
-            return;
-        }
+            if (handlePendingCallFlow(message)) {
+                return;
+            }
 
-        if (handlePendingCalendarConfirmation(message)) {
-            return;
-        }
+            if (handlePendingComposeConfirmation(message)) {
+                return;
+            }
 
-        if (handleComposeRequest(message)) {
-            return;
-        }
+            if (handlePendingCalendarConfirmation(message)) {
+                return;
+            }
 
-        if (handleCalendarRequest(message)) {
-            return;
-        }
+            if (handleComposeRequest(message)) {
+                return;
+            }
 
-        if (handleNotificationRequest(message)) {
-            return;
-        }
+            if (handleCalendarRequest(message)) {
+                return;
+            }
 
-        if (handleContactMessageRequest(message)) {
-            return;
-        }
+            if (handleNotificationRequest(message)) {
+                return;
+            }
 
-        if (handleCallRequest(message)) {
-            return;
-        }
+            if (handleContactMessageRequest(message)) {
+                return;
+            }
 
-        if (handleAlarmCommand(message)) {
-            return;
-        }
+            if (handleCallRequest(message)) {
+                return;
+            }
 
-        String timeReply = AlmaTimeCommand.respondDirect(message);
-        if (timeReply != null) {
-            saveVoiceHistory("Vos: " + message + "\n\nALMA: " + timeReply);
-            speakAlmaText(timeReply, this::resumeConversationListening);
-            return;
-        }
+            if (handleAlarmCommand(message)) {
+                return;
+            }
 
-        if (handleTvCommand(message)) {
-            return;
-        }
+            String timeReply = AlmaTimeCommand.respondDirect(message);
+            if (timeReply != null) {
+                saveVoiceHistory("Vos: " + message + "\n\nALMA: " + timeReply);
+                speakAlmaText(timeReply, this::resumeConversationListening);
+                return;
+            }
 
-        if (handleNavigationCommand(message)) {
-            return;
-        }
+            if (handleTvCommand(message)) {
+                return;
+            }
 
-        if (handleAppLaunchCommand(message)) {
-            return;
-        }
+            if (handleNavigationCommand(message)) {
+                return;
+            }
 
-        if (handleVideoCommand(message)) {
-            return;
+            if (handleAppLaunchCommand(message)) {
+                return;
+            }
+
+            if (handleVideoCommand(message)) {
+                return;
+            }
         }
 
         speaking = true;
@@ -1625,7 +1629,9 @@ public class WakeWordService extends Service
             }
 
             try {
-                String reply = AlmaReadOnlyCoordinator.reply(
+                String reply = privateTurn
+                    ? api.chat(userId, sessionId, message, token)
+                    : AlmaReadOnlyCoordinator.reply(
                         getApplicationContext(),
                         api,
                         userId,
@@ -1634,7 +1640,7 @@ public class WakeWordService extends Service
                         token
                 );
 
-                saveVoiceHistory("Vos: " + message + "\n\nALMA: " + reply);
+                if (!privateTurn) saveVoiceHistory("Vos: " + message + "\n\nALMA: " + reply);
                 byte[] audio = api.tts(reply, token);
 
                 handler.post(() ->

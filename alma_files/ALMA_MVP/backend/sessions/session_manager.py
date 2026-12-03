@@ -82,7 +82,7 @@ class SessionManager:
                     if not isinstance(messages, list):
                         messages = []
 
-                    messages = (messages + [message])[-20:]
+                    messages = messages + [message]
 
                     self._supabase_request(
                         "PATCH",
@@ -118,7 +118,6 @@ class SessionManager:
         key = f"{user_id}::{session_id}"
         session = data.setdefault(key, {"messages": [], "updated_at": None})
         session["messages"].append(message)
-        session["messages"] = session["messages"][-20:]
         session["updated_at"] = datetime.now(timezone.utc).isoformat()
         self._write(data)
 
@@ -150,3 +149,48 @@ class SessionManager:
         data = self._read()
         key = f"{user_id}::{session_id}"
         return data.get(key, {}).get("messages", [])[-limit:]
+
+    def search_local(self, user_id, query, limit=5):
+        from backend.memory.retrieval import _tokens
+
+        if not user_id or "::" in user_id:
+            return []
+
+        stop = set("que como cuando donde para por los las del una uno con sobre este esta eso esas me te de el la y a en recordas recuerdas".split())
+        words = _tokens(query) - stop
+        results = []
+
+        if not words:
+            return []
+
+        for key, session in self._read().items():
+            owner, sep, sid = key.partition("::")
+            if not sep or owner != user_id:
+                continue
+
+            messages = session.get("messages", [])
+
+            for i, item in enumerate(messages):
+                if item.get("role") != "user":
+                    continue
+
+                answer = ""
+                if i + 1 < len(messages):
+                    following = messages[i + 1]
+                    if following.get("role") == "assistant":
+                        answer = following.get("content", "")
+
+                question = item.get("content", "")
+                score = len(words & _tokens(question + " " + answer))
+
+                if score:
+                    results.append({
+                        "session_id": sid,
+                        "question": question[:2000],
+                        "answer": answer[:2000],
+                        "at": item.get("at", ""),
+                        "score": score
+                    })
+
+        results.sort(key=lambda r: (r["score"], r["at"]), reverse=True)
+        return results[:max(1, min(limit, 10))]
