@@ -128,6 +128,8 @@ public class MainActivity extends AppCompatActivity {
             String saved = ChatHistoryStore.load(this);
             new android.app.AlertDialog.Builder(this)
                     .setTitle("Historial de ALMA")
+                    .setNegativeButton("Verificar respaldo", (d, w) -> PortableHistoryImport.start(this))
+                    .setNeutralButton("Respaldar memoria", (d, w) -> PortableHistoryExport.start(this))
                     .setMessage(saved.isEmpty() ? "No hay conversaciones guardadas." : saved)
                     .setPositiveButton("Cerrar", null)
                     .show();
@@ -975,6 +977,28 @@ protected void onResume() {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == PortableHistoryImport.REQUEST) {
+            if (resultCode == RESULT_OK &&
+                data != null && data.getData() != null) {
+
+                PortableHistoryImport.password(
+                    this, data.getData());
+            }
+            return;
+        }
+
+
+        if (requestCode == PortableHistoryExport.REQUEST) {
+            if (resultCode == RESULT_OK &&
+                data != null && data.getData() != null) {
+
+                PortableHistoryExport.password(
+                    this, data.getData());
+            }
+            return;
+        }
+
 
         if (requestCode == FILE_REQUEST_CODE
                 && resultCode == RESULT_OK
@@ -1927,6 +1951,16 @@ protected void onResume() {
     }
 
     private void sendMessagePayload(String message) {
+
+        if (ChatHistoryStore.isRecoveryPending(this)) {
+            android.widget.Toast.makeText(
+                this,
+                "Finaliza la recuperacion de memoria antes de conversar.",
+                android.widget.Toast.LENGTH_LONG
+            ).show();
+            return;
+        }
+
         final boolean isImage = message.startsWith("__IMAGE__:");
         final boolean privateTurn =
             !isImage && HistoryPrivacy.isPrivate(message);

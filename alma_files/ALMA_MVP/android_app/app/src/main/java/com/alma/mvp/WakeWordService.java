@@ -1528,6 +1528,14 @@ public class WakeWordService extends Service
     }
 
     private void sendToAlma(String message) {
+
+        if (ChatHistoryStore.isRecoveryPending(this)) {
+            resetToWakeMode();
+            updateNotification(
+                "Recuperacion de memoria pendiente");
+            return;
+        }
+
         if (message == null || message.trim().isEmpty()) {
             resetToWakeMode();
             return;

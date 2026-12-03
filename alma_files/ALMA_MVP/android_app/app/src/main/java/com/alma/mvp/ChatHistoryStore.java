@@ -29,6 +29,11 @@ public final class ChatHistoryStore {
         synchronized (LOCK) {
             SharedPreferences prefs = context.getSharedPreferences("alma_chat", Context.MODE_PRIVATE);
             String raw = prefs.getString("history", "");
+
+            if (PortableRecoveryJournal.hasPending(context)) {
+                return trim(sanitize(raw == null ? "" : raw));
+            }
+
             boolean archived = archive(context, raw, null);
             boolean pending = prefs.getBoolean("archive_pending", false);
             String clean = trim(sanitize(raw == null ? "" : raw.replace("\\n", "\n")));
@@ -47,6 +52,13 @@ public final class ChatHistoryStore {
         if (entry == null || entry.trim().isEmpty()) return;
         synchronized (LOCK) {
             SharedPreferences prefs = context.getSharedPreferences("alma_chat", Context.MODE_PRIVATE);
+
+
+            if (PortableRecoveryJournal.hasPending(context)) {
+                throw new IllegalStateException(
+                    "Recuperacion de memoria pendiente");
+            }
+
             String previous = prefs.getString("history", "");
             boolean archived = archive(context, previous, entry);
             boolean pending = !archived || prefs.getBoolean("archive_pending", false);
@@ -127,6 +139,31 @@ public final class ChatHistoryStore {
             android.util.Log.e(
                 "ALMA-Memory",
                 "Encrypted history backup failed");
+        }
+    }
+
+    public static String portableSnapshot(
+            Context context) throws Exception {
+
+        synchronized (LOCK) {
+            return PortableHistorySnapshot.capture(context);
+        }
+    }
+
+    public static void restorePortable(
+            Context context,
+            org.json.JSONObject backup) throws Exception {
+
+        synchronized (LOCK) {
+            PortableHistoryRestore.restore(context, backup);
+        }
+    }
+
+    public static boolean isRecoveryPending(
+            Context context) {
+
+        synchronized (LOCK) {
+            return PortableRecoveryJournal.hasPending(context);
         }
     }
 }
