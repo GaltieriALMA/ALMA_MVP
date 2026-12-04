@@ -1,9 +1,6 @@
 def classify_memory(message: str) -> str:
     text = (message or "").lower().strip()
 
-    if "?" in text:
-        return "session_only"
-
     if any(k in text for k in (
         "no recuerdes",
         "no guardes",
@@ -12,6 +9,13 @@ def classify_memory(message: str) -> str:
     )):
         return "do_not_store"
 
+    if text.startswith(("corrección:", "correccion:")):
+        if text.partition(":")[2].strip():
+            return "explicit_memory"
+
+    if "?" in text:
+        return "session_only"
+
     if any(k in text for k in (
         "recordá",
         "recorda",
@@ -19,6 +23,13 @@ def classify_memory(message: str) -> str:
         "acordate",
         "guardá esto",
         "guarda esto",
+        "guarda en tu memoria",
+        "guardá en tu memoria",
+        "guarda en memoria",
+        "guardá en memoria",
+        "guarda esto en tu memoria",
+        "guardá esto en tu memoria",
+
         "te pido que recuerdes",
     )):
         return "explicit_memory"

@@ -82,7 +82,7 @@ class SessionManager:
                     if not isinstance(messages, list):
                         messages = []
 
-                    messages = (messages + [message])[-20:]
+                    messages = messages + [message]
 
                     self._supabase_request(
                         "PATCH",
@@ -118,7 +118,6 @@ class SessionManager:
         key = f"{user_id}::{session_id}"
         session = data.setdefault(key, {"messages": [], "updated_at": None})
         session["messages"].append(message)
-        session["messages"] = session["messages"][-20:]
         session["updated_at"] = datetime.now(timezone.utc).isoformat()
         self._write(data)
 
@@ -150,3 +149,129 @@ class SessionManager:
         data = self._read()
         key = f"{user_id}::{session_id}"
         return data.get(key, {}).get("messages", [])[-limit:]
+
+    def search_local(self, user_id, query, limit=5, include_cloud=False):
+        from backend.memory.retrieval import _tokens, _normalize
+        from backend.memory.classifier import classify_memory
+        import re
+
+        if not user_id or "::" in user_id:
+            return []
+
+        stop = set("que como cuando donde para por los las del una uno con sobre este esta eso esas me te de el la y a en recordas recuerdas".split())
+        words = _tokens(query) - stop
+        results = []
+        normalized = _normalize(query)
+
+        recall = bool(re.search(
+            r"record|acord|memoria|te dije|te pedi|cual era|cual es mi",
+            normalized
+        ))
+
+        residence = bool(re.search(
+            r"donde vivo|donde resido|mi localidad|mi domicilio|"
+            r"mi lugar de residencia|en que localidad|en que ciudad",
+            normalized
+        ))
+
+        if not words:
+            return []
+
+        for sid, session in self.history_sources(user_id, include_cloud):
+
+            messages = session.get("messages", [])
+
+            for i, item in enumerate(messages):
+                if item.get("role") != "user":
+                    continue
+
+                answer = ""
+                if i + 1 < len(messages):
+                    following = messages[i + 1]
+                    if following.get("role") == "assistant":
+                        answer = following.get("content", "")
+
+                question = item.get("content", "")
+                if classify_memory(question) == "do_not_store":
+                    continue
+
+                user_words = words & _tokens(question)
+                score = len(words & _tokens(question + " " + answer))
+
+                if (recall and user_words and
+                        classify_memory(question) == "explicit_memory"):
+                    score += 1
+
+                statement = _normalize(question)
+
+                if (residence and "?" not in question
+                        and re.search(
+                            r"\b(vivo en|resido en|siempre estoy en|"
+                            r"mi localidad es|mi domicilio es)\b",
+                            statement)
+                        and not re.search(
+                            r"\b(no vivo|no resido|no estoy|ya no|antes vivia)\b",
+                            statement)):
+                    score += len(words) + 2
+
+                if score:
+                    results.append({
+                        "session_id": sid,
+                        "question": question[:2000],
+                        "answer": answer[:2000],
+                        "at": item.get("at", ""),
+                        "score": score
+                    })
+
+        unique = {}
+        for r in results:
+            key = (r["session_id"], r["question"], r["answer"], r["at"])
+            unique[key] = r
+
+        results = list(unique.values())
+        results.sort(key=lambda r: (r["score"], r["at"]), reverse=True)
+        return results[:max(1, min(limit, 10))]
+
+    def cloud_sessions(self, user_id):
+        if not self.use_supabase or not user_id:
+            return
+
+        offset = 0
+
+        while True:
+            rows = self._supabase_request(
+                "GET",
+                {
+                    "select": "id,user_id,session_id,messages",
+                    "user_id": "eq." + user_id,
+                    "order": "id.asc",
+                    "limit": "20",
+                    "offset": str(offset)
+                }
+            ) or []
+
+            if not rows:
+                break
+
+            for row in rows:
+                if row.get("user_id") == user_id:
+                    yield row
+
+            offset += len(rows)
+
+    def history_sources(self, user_id, include_cloud=False):
+        for key, session in self._read().items():
+            owner, sep, sid = key.partition("::")
+            if sep and owner == user_id:
+                yield sid, session
+
+        if include_cloud and self.use_supabase:
+            try:
+                for row in self.cloud_sessions(user_id):
+                    if row.get("user_id") == user_id:
+                        yield row["session_id"], row
+            except Exception as exc:
+                print("ALMA_CLOUD_HISTORY_ERROR:", type(exc).__name__)
+
+    def search_history(self, user_id, query, limit=5):
+        return self.search_local(user_id, query, limit, include_cloud=True)

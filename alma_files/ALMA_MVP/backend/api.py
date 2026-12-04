@@ -21,6 +21,14 @@ app = FastAPI(
     version="1.0.0",
 )
 
+from backend.security.request_limits import install_request_limits
+
+from backend.security.body_limits import BodyLimitMiddleware
+
+app.add_middleware(BodyLimitMiddleware)
+
+install_request_limits(app)
+
 app.include_router(security_router)
 
 alma = AlmaApplication()
@@ -65,6 +73,8 @@ def require_api_key(x_alma_api_key: str | None = Header(default=None, alias="X-A
 
 class IntentRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
+    user_id: str | None = Field(default=None, min_length=1, max_length=128)
+    session_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 @app.post("/intent/plan")
 def intent_plan(
@@ -74,6 +84,8 @@ def intent_plan(
     ),
 ):
     require_api_key(x_alma_api_key)
+    if request.user_id is not None:
+        require_memory_owner(request.user_id)
 
     try:
         from openai import OpenAI
@@ -85,10 +97,18 @@ def intent_plan(
             max_retries=0
         )
 
+        recent = []
+        if request.user_id and request.session_id:
+            recent = alma.sessions.recent(
+                request.user_id,
+                request.session_id
+            )
+
         return interpret(
             client,
             alma.provider.openai.model,
-            request.message
+            request.message,
+            recent
         )
 
     except Exception as exc:
@@ -96,6 +116,18 @@ def intent_plan(
             status_code=503,
             detail="Interprete temporalmente no disponible."
         ) from exc
+
+def require_memory_owner(user_id):
+    owner = os.getenv(
+        "ALMA_OWNER_USER_ID",
+        "android_prueba_alarmas_0810"
+    ).strip()
+    if not owner or user_id != owner:
+        raise HTTPException(
+            status_code=403,
+            detail="Acceso a memoria no autorizado."
+        )
+
 
 @app.post("/transcribe")
 def transcribe_audio(
@@ -432,6 +464,22 @@ def chat(
     x_alma_api_key: str | None = Header(default=None, alias="X-ALMA-API-Key"),
 ):
     require_api_key(x_alma_api_key)
+    require_memory_owner(request.user_id)
+
+    if request.image_base64:
+        from backend.security.file_guard import validate_image
+        validate_image(
+            request.image_base64,
+            request.mime_type
+        )
+
+    if request.file_base64:
+        from backend.security.file_guard import validate_file
+        validate_file(
+            request.file_base64,
+            request.file_mime_type
+        )
+
     try:
         if request.file_base64:
             from openai import OpenAI
