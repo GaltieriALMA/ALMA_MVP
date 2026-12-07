@@ -63,7 +63,8 @@ public final class AlmaPendingQuestions {
 
         Properties p = load();
 
-        if (learnedAnswerFor(question) != null)
+        if (learnedAnswerFor(question) != null
+                || p.containsKey("closed." + normalizeQuestion(question)))
             return false;
 
         String active = p.getProperty("question");
@@ -167,6 +168,45 @@ public final class AlmaPendingQuestions {
     }
 
 
+    // One semantic review per six hours, even after service/device restart.
+    public synchronized boolean beginReview(long now) throws IOException {
+        Properties p = load();
+        if (now < Long.parseLong(p.getProperty("next_review", "0"))
+                || now < Long.parseLong(p.getProperty("next_initiative", "0"))
+                || now < Long.parseLong(p.getProperty("after", "0")))
+            return false;
+        p.setProperty("next_review", Long.toString(now + 21600000L));
+        save(p);
+        return true;
+    }
+
+    public synchronized boolean isCurrent(String expected) throws IOException {
+        return java.util.Objects.equals(expected, load().getProperty("question"));
+    }
+
+    public synchronized boolean answerIfCurrent(String expected, String answer)
+            throws IOException {
+        return expected != null && isCurrent(expected) && answer(answer);
+    }
+
+    public synchronized boolean discardIfCurrent(String expected) throws IOException {
+        if (expected == null || !isCurrent(expected)) return false;
+        Properties p = load();
+        p.setProperty("closed." + normalizeQuestion(expected), expected);
+        String context = p.getProperty("context." + normalizeQuestion(expected));
+        if (context != null) p.setProperty("closed_context." + normalizeQuestion(expected), context);
+        p.setProperty("last_closed", expected);
+        advance(p);
+        save(p);
+        return true;
+    }
+
+    public synchronized boolean deferIfCurrent(String expected, long until) throws IOException {
+        if (expected == null || !isCurrent(expected)) return false;
+        defer(until);
+        return true;
+    }
+
     public synchronized String peek()
             throws IOException {
 
@@ -196,13 +236,9 @@ public final class AlmaPendingQuestions {
 
         String key = "knowledge." + normalized;
 
-        long count = p.stringPropertyNames().stream()
-            .filter(k -> k.startsWith("knowledge."))
-            .count();
-
-        if (!p.containsKey(key) && count >= 100)
-            return false;
-
+        String context = p.getProperty("context." + normalized);
+        if (context != null) p.setProperty("closed_context." + normalized, context);
+        p.setProperty("last_closed", question);
         p.setProperty(key, response.trim());
 
         p.setProperty("learned_question", question);
@@ -265,12 +301,11 @@ public final class AlmaPendingQuestions {
         String question =
             p.getProperty("learned_question");
 
-        if (question == null)
-            return "";
-
-        return "Pregunta: " + question
-            + "\nRespuesta: "
-            + p.getProperty("learned_answer", "");
+        String closed = p.getProperty("last_closed", "");
+        String summary = "Ultimo asunto cerrado: " + closed;
+        if (question == null) return summary;
+        return summary + "\nPregunta: " + question
+            + "\nRespuesta: " + p.getProperty("learned_answer", "");
     }
 
     private void saveContext(Properties p,

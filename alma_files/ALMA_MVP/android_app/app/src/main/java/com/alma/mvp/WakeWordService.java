@@ -88,6 +88,7 @@ public class WakeWordService extends Service
     private boolean canOfferInitiative() {
 
         if (destroyed || speaking || conversationActive
+                || ChatHistoryStore.isRecoveryPending(this)
                 || currentPlayer != null
                 || voskWakeWord == null
                 || alarmVoicePending()
@@ -158,74 +159,69 @@ public class WakeWordService extends Service
         AlmaPendingQuestions q =
             AlmaReadOnlyCoordinator.questions(this);
 
-        String pending = q.ready(System.currentTimeMillis());
-
-        if (pending == null)
-            return;
-
-        final String invitation =
-            "Hola. Tengo una consulta pendiente. "
-            + "Cuando puedas, preguntame que necesito saber.";
-
+        if (!q.beginReview(System.currentTimeMillis())) return;
+        final String pending = q.peek();
+        final String lastLearning = q.lastLearning();
         initiativePreparing = true;
-
-        nextInitiativeAttempt =
-            System.currentTimeMillis() + 900000L;
+        nextInitiativeAttempt = System.currentTimeMillis() + 900000L;
 
         new Thread(() -> {
-
             byte[] prepared = null;
-
+            String question = null;
+            String action = "silence";
+            String evidence = "";
             try {
                 String token = tokenStore.load();
-
-                if (token != null && !token.trim().isEmpty())
-                    prepared = api.tts(invitation, token);
-
+                if (token != null && !token.trim().isEmpty()) {
+                    org.json.JSONObject review = api.reviewInitiative(
+                        userId, sessionId, pending, lastLearning, token);
+                    action = review.optString("action", "silence");
+                    evidence = review.optString("evidence", "");
+                    if ("ask".equals(action)) {
+                        question = review.optString("question", "").trim();
+                        if (!question.isEmpty() && question.length() <= 500
+                                && (pending == null || pending.equals(question)))
+                            prepared = api.tts(question, token);
+                    }
+                }
             } catch (Exception e) {
-                android.util.Log.w("ALMA-Initiative",
-                    "Voz no disponible", e);
+                android.util.Log.w("ALMA-Initiative", "Revision no disponible", e);
             }
-
             final byte[] speech = prepared;
-
+            final String invitation = question;
+            final String decision = action;
+            final String proof = evidence;
             handler.post(() -> {
-
                 initiativePreparing = false;
-
-                if (speech == null || speech.length == 0
-                        || !canOfferInitiative())
-                    return;
-
+                if (!canOfferInitiative()) return;
                 try {
-                    if (!pending.equals(q.peek()))
-                        return;
-
-                    String claimed = q.claimForConversation(
-                        System.currentTimeMillis(),
-                        AlmaInitiativeControl.enabled(this),
-                        false,
-                        java.time.ZoneId.systemDefault());
-
-                    if (claimed == null)
-                        return;
-
+                    synchronized (q) {
+                        if (!q.isCurrent(pending)) return;
+                        if ("resolved".equals(decision) && pending != null
+                                && !proof.trim().isEmpty()) {
+                            // Archive the closed question and its context; do not run tasks.
+                            q.discardIfCurrent(pending);
+                            return;
+                        }
+                        if (!"ask".equals(decision) || speech == null || speech.length == 0
+                                || invitation == null || invitation.isEmpty()) return;
+                        if (pending == null && !q.offer(invitation)) return;
+                        String claimed = q.claimForConversation(System.currentTimeMillis(),
+                            AlmaInitiativeControl.enabled(this), false, java.time.ZoneId.systemDefault());
+                        if (claimed == null || !claimed.equals(invitation)) return;
+                    }
                     speaking = true;
                     voskWakeWord.stopListening();
-
-                    saveVoiceHistory(
-                        "ALMA [iniciativa]: " + invitation);
-
+                    saveVoiceHistory("ALMA [iniciativa]: " + invitation);
                     playAudio(speech, this::resetToWakeMode);
-
                 } catch (Exception e) {
                     speaking = false;
                     resetToWakeMode();
                 }
             });
-
         }, "ALMA-Initiative").start();
     }
+
 
     private volatile byte[] wakeAckAudio;
     private static final long WAKE_SECURITY_COOLDOWN_MS = 4000L;

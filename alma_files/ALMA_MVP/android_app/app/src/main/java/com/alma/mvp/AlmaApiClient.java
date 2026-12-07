@@ -16,11 +16,46 @@ public class AlmaApiClient {
             String message, String token,
             String userId, String sessionId) throws Exception {
 
+        return planIntentDetailed(message, token, userId, sessionId, null, null)
+            .getJSONArray("steps");
+    }
+
+    public JSONObject planIntentDetailed(String message, String token,
+            String userId, String sessionId, String pending,
+            String currentMessage) throws Exception {
+        JSONObject payload = new JSONObject();
+        payload.put("message", message);
+        if (userId != null && sessionId != null) {
+            payload.put("user_id", userId);
+            payload.put("session_id", sessionId);
+            if (currentMessage != null) payload.put("current_message", currentMessage);
+            if (pending != null) payload.put("pending_question", pending);
+        }
+        JSONObject result = postReadOnly("/intent/plan", payload, token);
+        org.json.JSONArray steps = result.getJSONArray("steps");
+        if (steps.length() == 0 || steps.length() > 12)
+            throw new IOException("Plan invalido");
+        return result;
+    }
+
+    public JSONObject reviewInitiative(String userId, String sessionId,
+            String pending, String lastLearning, String token) throws Exception {
+        JSONObject payload = new JSONObject();
+        payload.put("user_id", userId);
+        payload.put("session_id", sessionId);
+        if (pending != null) payload.put("pending", pending);
+        payload.put("last_learning", lastLearning.length() > 2000
+            ? lastLearning.substring(0, 2000) : lastLearning);
+        return postReadOnly("/initiative/review", payload, token);
+    }
+
+    private JSONObject postReadOnly(String path, JSONObject payload, String token)
+            throws Exception {
         if (token == null || token.trim().isEmpty())
             throw new IOException("Falta acceso a ALMA");
 
         HttpURLConnection c = (HttpURLConnection)
-            new URL(ApiConfig.BASE_URL + "/intent/plan")
+            new URL(ApiConfig.BASE_URL + path)
                 .openConnection();
 
         try {
@@ -31,13 +66,6 @@ public class AlmaApiClient {
             c.setRequestProperty("Content-Type",
                 "application/json; charset=UTF-8");
             c.setRequestProperty("X-ALMA-API-Key", token);
-
-            JSONObject payload = new JSONObject();
-            payload.put("message", message);
-            if (userId != null && sessionId != null) {
-                payload.put("user_id", userId);
-                payload.put("session_id", sessionId);
-            }
 
             try (OutputStream out = c.getOutputStream()) {
                 out.write(payload.toString()
@@ -61,14 +89,7 @@ public class AlmaApiClient {
                     body.append(line);
             }
 
-            org.json.JSONArray steps =
-                new JSONObject(body.toString())
-                    .getJSONArray("steps");
-
-            if (steps.length() == 0 || steps.length() > 12)
-                throw new IOException("Plan invalido");
-
-            return steps;
+            return new JSONObject(body.toString());
 
         } finally {
             c.disconnect();

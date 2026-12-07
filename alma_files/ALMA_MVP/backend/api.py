@@ -72,6 +72,8 @@ def require_api_key(x_alma_api_key: str | None = Header(default=None, alias="X-A
 
 
 class IntentRequest(BaseModel):
+    pending_question: str | None = Field(default=None, max_length=500)
+    current_message: str | None = Field(default=None, max_length=12000)
     message: str = Field(min_length=1, max_length=12000)
     user_id: str | None = Field(default=None, min_length=1, max_length=128)
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -104,12 +106,20 @@ def intent_plan(
                 request.session_id
             )
 
-        return interpret(
-            client,
-            alma.provider.openai.model,
-            request.message,
-            recent
-        )
+        memories = []
+        if request.user_id is not None:
+            try:
+                from backend.memory.retrieval import MemoryRetrieval
+                active = alma.memory.list_active(request.user_id)
+                active = [m for m in active if m.get("user_id") == request.user_id]
+                relevant = MemoryRetrieval().retrieve(request.current_message or request.message, active, limit=8)
+                seen = {m.get("id") for m in relevant}
+                memories = relevant + [m for m in active if m.get("id") not in seen]
+            except Exception:
+                memories = []
+        return interpret(client, alma.provider.openai.model, request.message, recent,
+                         memories, request.pending_question if request.user_id else None,
+                         request.current_message)
 
     except Exception as exc:
         raise HTTPException(
@@ -127,6 +137,31 @@ def require_memory_owner(user_id):
             status_code=403,
             detail="Acceso a memoria no autorizado."
         )
+
+
+class InitiativeReviewRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=128)
+    session_id: str = Field(min_length=1, max_length=128)
+    pending: str | None = Field(default=None, max_length=500)
+    last_learning: str = Field(default="", max_length=2000)
+
+
+@app.post("/initiative/review")
+def initiative_review(request: InitiativeReviewRequest,
+        x_alma_api_key: str | None = Header(default=None, alias="X-ALMA-API-Key")):
+    require_api_key(x_alma_api_key)
+    require_memory_owner(request.user_id)
+    try:
+        from openai import OpenAI
+        from backend.initiative_review import review
+        client = OpenAI(api_key=alma.provider.openai.api_key, timeout=25.0, max_retries=0)
+        recent = alma.sessions.recent(request.user_id, request.session_id)
+        memories = [m for m in alma.memory.list_active(request.user_id)
+                    if m.get("user_id") == request.user_id]
+        return review(client, alma.provider.openai.model, request.pending,
+                      request.last_learning, recent, memories)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Revision no disponible.") from exc
 
 
 @app.post("/transcribe")

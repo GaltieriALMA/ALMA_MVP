@@ -94,96 +94,32 @@ public final class AlmaReadOnlyCoordinator {
 
 
 
-    private static String handlePendingQuestion(
-            android.content.Context context,
-            AlmaApiClient api,
-            String userId,
-            String sessionId,
-            String message,
-            String token) {
-
-        if (message == null) return null;
-
-        String text = java.text.Normalizer.normalize(
-            message.toLowerCase(java.util.Locale.ROOT),
-            java.text.Normalizer.Form.NFD)
-            .replaceAll("\\p{M}", "")
-            .replaceAll("[^a-z0-9 ]", " ")
-            .replaceAll("\\s+", " ")
-            .trim()
-            .replaceFirst("^alma ", "");
-
-
-        java.util.regex.Matcher response =
-            java.util.regex.Pattern.compile(
-                "(?iu)^\\s*(?:alma[\\s,:]+)?"
-                + "(?:mi respuesta a tu pregunta es|"
-                + "respuesta a tu pregunta)"
-                + "(?:\\s*[:,]\\s*|\\s+)(.+)$")
-            .matcher(message.trim());
-
-        if (response.matches()) {
-
-            try {
-                AlmaPendingQuestions q = questions(context);
+    private static String applyPendingDecision(
+            android.content.Context context, AlmaApiClient api,
+            String userId, String sessionId, String pending,
+            JSONObject decision, String message, String token) throws Exception {
+        if (pending == null || decision == null) return null;
+        AlmaPendingQuestions q = questions(context);
+        String action = decision.optString("action", "keep");
+        switch (action) {
+            case "show":
+                return q.isCurrent(pending) ? pending : null;
+            case "defer":
+                return q.deferIfCurrent(pending, System.currentTimeMillis() + 3600000L)
+                    ? "Conservaré mi pregunta para más adelante." : null;
+            case "discard":
+                return q.discardIfCurrent(pending) ? "De acuerdo. Cerré esa consulta." : null;
+            case "answer":
+                String answer = decision.optString("answer", "");
+                if (answer.trim().isEmpty() || !message.contains(answer)) return null;
                 String savedContext;
-                String pending;
                 synchronized (q) {
                     savedContext = q.peekContext();
-                    pending = q.peek();
-                    if (!q.answer(response.group(1)))
-                        return "No pude registrar la respuesta.";
+                    if (!q.answerIfCurrent(pending, answer)) return null;
                 }
-
-                return resumeClarification(context, api,
-                    userId, sessionId, pending,
-                    response.group(1), savedContext, token);
-
-
-
-            } catch (Exception e) {
-                return "No pude guardar tu respuesta.";
-            }
-        }
-
-        boolean show = text.matches(
-            "que pregunta tenes pendiente|"
-            + "decime tu pregunta pendiente");
-
-        boolean defer = text.matches(
-            "pospone tu pregunta|"
-            + "aplaza tu pregunta");
-
-        boolean discard = text.equals(
-            "descarta tu pregunta");
-
-        if (!show && !defer && !discard)
-            return null;
-
-        try {
-            AlmaPendingQuestions q = questions(context);
-            String pending = q.peek();
-
-            if (pending == null)
-                return "No tengo preguntas pendientes.";
-
-            if (show)
-                return pending;
-
-            if (defer) {
-                q.defer(System.currentTimeMillis()
-                    + 3600000L);
-
-                return "Perfecto. Conservare mi pregunta "
-                    + "para mas adelante.";
-            }
-
-            q.resolve();
-
-            return "De acuerdo. Descarte esa pregunta.";
-
-        } catch (Exception e) {
-            return "No pude acceder a mis preguntas pendientes.";
+                return resumeClarification(context, api, userId, sessionId,
+                    pending, answer, savedContext, token);
+            default: return null;
         }
     }
 
@@ -220,7 +156,7 @@ public final class AlmaReadOnlyCoordinator {
                 + "usando la respuesta como dato contextual. "
                 + "Solo permite consultas de hora y clima. "
                 + "No agregues otras acciones.\n"
-                + data.toString(), token);
+                + data.toString(), token, userId, sessionId);
 
             if (revised.length() == 0 || revised.length() > 12)
                 return ack + " No pude completar la consulta.";
@@ -248,6 +184,7 @@ public final class AlmaReadOnlyCoordinator {
     private static JSONArray applyLearnedKnowledge(
             android.content.Context context,
             AlmaApiClient api,
+            String userId, String sessionId,
             JSONArray original,
             String message,
             String token) {
@@ -296,7 +233,7 @@ public final class AlmaReadOnlyCoordinator {
                 + "No agregues acciones externas.\n"
                 + "Conocimiento: " + knowledge.toString()
                 + "\nSolicitud original:\n" + message,
-                token);
+                token, userId, sessionId);
 
             if (revised.length() == 0
                     || revised.length() > 12)
@@ -372,17 +309,16 @@ public final class AlmaReadOnlyCoordinator {
         if (initiativeReply != null)
             return initiativeReply;
 
-        String questionReply =
-            handlePendingQuestion(context, api,
-                userId, sessionId, message, token);
-
-        if (questionReply != null)
-            return questionReply;
-
         JSONArray steps;
+        String pending = null;
+        try { pending = questions(context).peek(); }
+        catch (Exception e) {
+            android.util.Log.w("ALMA-Initiative", "Pendientes no disponibles", e);
+        }
+        JSONObject decision = null;
 
         try {
-            steps = api.planIntent(
+            JSONObject plan = api.planIntentDetailed(
                 "Catalogo de capacidades de ALMA:\n"
                 + AlmaCapabilityCatalog.describe()
                 + "\\nExperiencias operativas anteriores:\\n"
@@ -397,7 +333,9 @@ public final class AlmaReadOnlyCoordinator {
 
 
                 + "\nInterpreta solamente la siguiente solicitud:\n"
-                + message, token, userId, sessionId);
+                + message, token, userId, sessionId, pending, message);
+            steps = plan.getJSONArray("steps");
+            decision = plan.optJSONObject("pending");
 
         } catch (Exception e) {
 
@@ -412,8 +350,28 @@ public final class AlmaReadOnlyCoordinator {
                 token);
         }
 
+        String pendingReply = null;
+        try {
+            pendingReply = applyPendingDecision(context, api, userId,
+                sessionId, pending, decision, message, token);
+        } catch (Exception e) {
+            android.util.Log.w("ALMA-Initiative", "No pude actualizar el pendiente", e);
+            pendingReply = "No pude verificar el cambio en mis consultas pendientes.";
+        }
+        if (pendingReply != null) {
+            JSONArray additional = new JSONArray();
+            for (int i = 0; i < steps.length(); i++) {
+                JSONObject step = steps.getJSONObject(i);
+                String kind = step.getString("kind");
+                if ("hora".equals(kind) || "clima".equals(kind)) additional.put(step);
+            }
+            if (additional.length() == 0) return pendingReply;
+            return pendingReply + "\n" + executeSteps(context, api,
+                userId, sessionId, additional, message, token);
+        }
+
         steps = applyLearnedKnowledge(
-            context, api, steps, message, token);
+            context, api, userId, sessionId, steps, message, token);
 
         if (steps.length() == 1) {
             String kind = steps.getJSONObject(0)
@@ -451,7 +409,8 @@ public final class AlmaReadOnlyCoordinator {
 
             + "No programes otra alarma. "
             + "La radio se controla por separado.\n"
-            + "Solicitud original:\n" + message, token);
+            + "Solicitud original:\n" + message, token,
+            "android_prueba_alarmas_0810", ChatHistoryStore.sessionId(context));
 
         JSONArray tasks = new JSONArray();
 

@@ -15,8 +15,8 @@ android {
         applicationId = "com.alma.mvp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 73
-        versionName = "0.8.20-autonomia-prueba"
+        versionCode = 75
+        versionName = "0.8.22-iniciativa-inteligente"
         buildConfigField("String", "ALMA_BASE_URL", "\"$almaBaseUrl\"")
         manifestPlaceholders["usesCleartext"] = "false"
     }
