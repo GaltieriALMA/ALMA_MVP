@@ -9,9 +9,42 @@ import java.io.IOException;
 public final class AlmaPendingQuestions {
 
     private final Path file;
+    private final Transform encrypt;
+    private final Transform decrypt;
+
+    interface Transform {
+        String apply(String text, String purpose) throws Exception;
+    }
 
     public AlmaPendingQuestions(Path file) {
+        this(file, AlmaPendingQuestions::unavailable,
+            AlmaPendingQuestions::unavailable);
+    }
+
+    public AlmaPendingQuestions(Path file,
+            Transform encrypt, Transform decrypt) {
         this.file = file.toAbsolutePath();
+        this.encrypt = encrypt;
+        this.decrypt = decrypt;
+    }
+
+    private static String unavailable(String text, String purpose)
+            throws IOException {
+        throw new IOException("Cifrado no disponible");
+    }
+
+    private String protectReason(String question, String reason)
+            throws IOException {
+        try {
+            String purpose = "initiative:" + normalizeQuestion(question);
+            String encrypted = encrypt.apply(reason, purpose);
+            if (reason.equals(encrypted)
+                    || !reason.equals(decrypt.apply(encrypted, purpose)))
+                throw new IOException("Verificacion fallida");
+            return encrypted;
+        } catch (Exception e) {
+            throw new IOException("No pude proteger la motivacion", e);
+        }
     }
 
     private Properties load() throws IOException {
@@ -55,6 +88,19 @@ public final class AlmaPendingQuestions {
     public synchronized boolean offer(
             String question, String context)
             throws IOException {
+        return offerInternal(question, context, null);
+    }
+
+    public synchronized boolean offerInitiative(
+            String question, String reason) throws IOException {
+        if (reason == null || reason.trim().isEmpty()
+                || reason.length() > 500) return false;
+        return offerInternal(question, "", reason.trim());
+    }
+
+    private boolean offerInternal(
+            String question, String context, String reason)
+            throws IOException {
 
         if (question == null
                 || question.trim().isEmpty()
@@ -82,6 +128,10 @@ public final class AlmaPendingQuestions {
                 if (queued == null) {
                     p.setProperty(slot, question.trim());
                     saveContext(p, question, context);
+        if (reason != null)
+            p.setProperty("reason." + normalizeQuestion(question), protectReason(question, reason));
+        else
+            p.remove("reason." + normalizeQuestion(question));
                     save(p);
                     return true;
                 }
@@ -94,6 +144,10 @@ public final class AlmaPendingQuestions {
 
         p.setProperty("question", question.trim());
         saveContext(p, question, context);
+        if (reason != null)
+            p.setProperty("reason." + normalizeQuestion(question), protectReason(question, reason));
+        else
+            p.remove("reason." + normalizeQuestion(question));
         p.setProperty("after", "0");
 
         save(p);
@@ -313,6 +367,20 @@ public final class AlmaPendingQuestions {
         if (context != null && !context.isEmpty())
             p.setProperty("context." + normalizeQuestion(question),
                 context);
+    }
+
+    public synchronized String peekReason() throws IOException {
+        Properties p = load();
+        String question = p.getProperty("question");
+        if (question == null) return null;
+        String encrypted = p.getProperty("reason." + normalizeQuestion(question));
+        if (encrypted == null) return null;
+        try {
+            return decrypt.apply(encrypted,
+                "initiative:" + normalizeQuestion(question));
+        } catch (Exception e) {
+            throw new IOException("Motivacion no recuperable", e);
+        }
     }
 
     public synchronized String peekContext()

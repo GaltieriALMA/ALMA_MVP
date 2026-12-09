@@ -170,6 +170,7 @@ public class WakeWordService extends Service
             String question = null;
             String action = "silence";
             String evidence = "";
+            String reason = "";
             try {
                 String token = tokenStore.load();
                 if (token != null && !token.trim().isEmpty()) {
@@ -177,9 +178,11 @@ public class WakeWordService extends Service
                         userId, sessionId, pending, lastLearning, token);
                     action = review.optString("action", "silence");
                     evidence = review.optString("evidence", "");
+                    reason = review.optString("reason", "").trim();
                     if ("ask".equals(action)) {
                         question = review.optString("question", "").trim();
-                        if (!question.isEmpty() && question.length() <= 500
+                        if (!reason.isEmpty() && reason.length() <= 500
+                                && !question.isEmpty() && question.length() <= 500
                                 && (pending == null || pending.equals(question)))
                             prepared = api.tts(question, token);
                     }
@@ -191,6 +194,7 @@ public class WakeWordService extends Service
             final String invitation = question;
             final String decision = action;
             final String proof = evidence;
+            final String motive = reason;
             handler.post(() -> {
                 initiativePreparing = false;
                 if (!canOfferInitiative()) return;
@@ -205,7 +209,7 @@ public class WakeWordService extends Service
                         }
                         if (!"ask".equals(decision) || speech == null || speech.length == 0
                                 || invitation == null || invitation.isEmpty()) return;
-                        if (pending == null && !q.offer(invitation)) return;
+                        if (pending == null && !q.offerInitiative(invitation, motive)) return;
                         String claimed = q.claimForConversation(System.currentTimeMillis(),
                             AlmaInitiativeControl.enabled(this), false, java.time.ZoneId.systemDefault());
                         if (claimed == null || !claimed.equals(invitation)) return;

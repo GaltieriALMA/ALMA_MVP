@@ -38,9 +38,25 @@ class SemanticTests(unittest.TestCase):
         c=client({'action':'silence','question':'','evidence':''})
         self.assertEqual(review(c,'test',None,'',[],[])['action'],'silence')
     def test_new_question(self):
-        c=client({'action':'ask','question':'¿Qué horario te sirve?','evidence':''})
-        self.assertEqual(review(c,'test',None,'',[],[])['action'],'ask')
-        self.assertEqual(review(c,'test','¿Otra pregunta?','',[],[])['action'],'silence')
+        e = "Trabajo en diferentes horarios"
+        q = "Que horario te sirve?"
+        h = [{"role": "user", "content": e}]
+        c = client({"action": "ask", "question": q,
+                    "evidence": e, "reason": "Adaptar recordatorios"})
+        r = review(c, "test", None, "", h, [])
+        self.assertEqual(r["action"], "ask")
+        self.assertEqual(r["evidence"], e)
+        self.assertEqual(r["reason"], "Adaptar recordatorios")
+        self.assertEqual(review(c, "test", None, "", [], [])["action"], "silence")
+        self.assertEqual(review(c, "test", "Otra pregunta?", "", h, [])["action"], "silence")
+
+    def test_unfounded_initiative(self):
+        q = "Que informacion necesitas?"
+        c = client({"action": "ask", "question": q,
+                    "evidence": "", "reason": "Consultar"})
+        for pending in (None, q):
+            self.assertEqual(review(c, "test", pending, "", [], [])["action"], "silence")
+
     def test_closure_requires_user_evidence(self):
         c=client({'action':'resolved','question':'','evidence':'Ya está resuelto'})
         self.assertEqual(review(c,'test','¿Cuál?','',[{'role':'assistant','content':'Ya está resuelto'}],[])['action'],'silence')

@@ -22,7 +22,7 @@ public final class AlmaReadOnlyCoordinator {
         if (pendingQuestions == null)
             pendingQuestions = new AlmaPendingQuestions(
                 context.getNoBackupFilesDir().toPath()
-                    .resolve("alma_questions.properties"));
+                    .resolve("alma_questions.properties"), MemoryCrypto::encrypt, MemoryCrypto::decrypt);
 
         return pendingQuestions;
     }
@@ -104,6 +104,15 @@ public final class AlmaReadOnlyCoordinator {
         switch (action) {
             case "show":
                 return q.isCurrent(pending) ? pending : null;
+            case "explain": {
+                synchronized (q) {
+                    if (!q.isCurrent(pending)) return null;
+                    String reason = q.peekReason();
+                    if (reason == null || reason.trim().isEmpty())
+                        return "No tengo registrado el motivo de esa pregunta. No quiero inventarlo.";
+                    return "El motivo que registre fue: " + reason;
+                }
+            }
             case "defer":
                 return q.deferIfCurrent(pending, System.currentTimeMillis() + 3600000L)
                     ? "Conservaré mi pregunta para más adelante." : null;
