@@ -100,3 +100,53 @@ def execute_research(client, model, topic):
         "sources": sources,
         "requires_validation": True
     }
+
+
+def investigate_remote(client, model, topic, *,
+                       enabled=False, owner_id=None,
+                       daily_limit=None, monthly_limit=None):
+
+    from backend import research_remote as remote
+
+    if enabled is not True:
+        return {"status": "disabled"}
+
+    if not isinstance(topic, str) or not 5 <= len(topic.strip()) <= 300:
+        raise ValueError("Tema invalido")
+
+    if (type(daily_limit) is not int
+            or type(monthly_limit) is not int
+            or not 1 <= daily_limit <= monthly_limit):
+        return {"status": "budget_unavailable"}
+
+    run_id = str(uuid4())
+
+    try:
+        remote.identity(run_id, owner_id)
+    except ValueError:
+        return {"status": "owner_required"}
+
+    try:
+        allowed = remote.reserve(
+            run_id, owner_id, daily_limit, monthly_limit
+        )
+    except Exception:
+        return {"status": "budget_unavailable"}
+
+    if allowed is not True:
+        return {"status": "budget_exhausted"}
+
+    try:
+        result = execute_research(client, model, topic)
+    except Exception:
+        result = {"status": "failed"}
+
+    try:
+        remote.finish(
+            run_id, owner_id, result["status"], result
+        )
+    except Exception:
+        return {"status": "audit_unavailable"}
+
+    result["run_id"] = run_id
+    return result
