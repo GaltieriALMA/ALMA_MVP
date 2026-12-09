@@ -30,7 +30,7 @@ def client(search=True, citation=True, status="completed"):
     def create(**kwargs):
         calls.append(kwargs)
         return N(status=status, output=output,
-                 output_text="Informe de prueba")
+                 output_text="TEMA: Tecnologia de prueba\nInforme de prueba")
 
     return N(responses=N(create=create)), calls
 
@@ -79,6 +79,9 @@ class ResearchTests(unittest.TestCase):
         r = investigate(c, "test", "Tecnologia", enabled=True, owner_id="owner-a", budget_path=self.budget, daily_limit=2, monthly_limit=5)
         self.assertEqual(r["status"], "researched")
         self.assertTrue(r["requires_validation"])
+        self.assertEqual(
+            r["selected_topic"], "Tecnologia de prueba"
+        )
         self.assertEqual(len(r["sources"]), 1)
         self.assertEqual(calls[0]["max_tool_calls"], 2)
         self.assertFalse(calls[0]["store"])

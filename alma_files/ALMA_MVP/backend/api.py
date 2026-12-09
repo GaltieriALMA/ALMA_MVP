@@ -31,6 +31,10 @@ install_request_limits(app)
 
 app.include_router(security_router)
 
+from backend.research_trigger import router as research_router
+app.include_router(research_router)
+
+
 alma = AlmaApplication()
 tts = ElevenLabsTTSProvider()
 

@@ -134,3 +134,43 @@ def get_report(run_id, owner_id):
     return json.loads(open_report(
         rows[0]["encrypted_report"], run_id, owner_id
     ))
+
+
+def recent_topics(owner_id, limit=20):
+    identity("00000000-0000-0000-0000-000000000000", owner_id)
+
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise ValueError("Limite invalido")
+
+    report_key()
+
+    rows = request("GET", "alma_research_runs", query={
+        "owner_id": "eq." + owner_id,
+        "status": "eq.researched",
+        "select": "id,owner_id,encrypted_report",
+        "order": "started_at.desc,id.desc",
+        "limit": str(limit)
+    })
+
+    if not isinstance(rows, list) or len(rows) > limit:
+        raise ValueError("Historial no verificable")
+
+    topics = []
+
+    for row in rows:
+        if row["owner_id"] != owner_id:
+            raise ValueError("Propietario incorrecto")
+
+        run_id, _ = identity(row["id"], owner_id)
+
+        report = json.loads(open_report(
+            row["encrypted_report"], run_id, owner_id
+        ))
+
+        topic = report.get("selected_topic")
+
+        if isinstance(topic, str) and 5 <= len(topic.strip()) <= 200:
+            if topic.strip() not in topics:
+                topics.append(topic.strip())
+
+    return topics
