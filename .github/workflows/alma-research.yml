@@ -1,0 +1,40 @@
+name: ALMA - Investigacion independiente
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+
+permissions: {}
+
+concurrency:
+  group: alma-research
+  cancel-in-progress: false
+
+jobs:
+  research:
+    if: ${{ vars.ALMA_RESEARCH_SCHEDULE_ENABLED == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+
+    steps:
+      - name: Activar investigador
+        env:
+          RESEARCH_URL: ${{ vars.ALMA_RESEARCH_URL }}
+          RESEARCH_KEY: ${{ secrets.ALMA_RESEARCH_TRIGGER_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          [[ "$RESEARCH_URL" =~ ^https://[a-z0-9-]+\.onrender\.com/research/tick$ ]]
+          test "${#RESEARCH_KEY}" -ge 32
+
+          curl --fail --silent --show-error \
+            --proto '=https' \
+            --max-time 240 \
+            --request POST \
+            --header "X-ALMA-Research-Key: $RESEARCH_KEY" \
+            --output "$RUNNER_TEMP/alma-result.json" \
+            "$RESEARCH_URL"
+
+          python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["status"]; print("INVESTIGACION COMPLETADA" if s=="researched" else "LIMITE O TURNO UTILIZADO" if s=="budget_exhausted" else "INVESTIGACION NO COMPLETADA"); sys.exit(0 if s in ("researched","budget_exhausted") else 1)' "$RUNNER_TEMP/alma-result.json"
