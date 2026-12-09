@@ -1,5 +1,6 @@
 import os
 import tempfile
+from unittest.mock import patch
 from pathlib import Path
 from fastapi.testclient import TestClient
 import backend.api as api_module
@@ -20,7 +21,7 @@ def fresh_app(tmp):
     )
 
 def test_health_and_mobile_style_chat_roundtrip():
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"ALMA_OWNER_USER_ID": "mobile_user"}):
         api_module.alma = fresh_app(tmp)
         os.environ["ALMA_API_KEY"] = "test_alma_key"
         client = TestClient(api_module.app)
@@ -34,7 +35,7 @@ def test_health_and_mobile_style_chat_roundtrip():
             'user_id':'mobile_user', 'session_id':'phone_session_1',
             'message':'Mi color favorito es azul.'
         })
-        assert first.status_code == 200
+        assert first.status_code == 200, first.status_code
         assert first.json()['valid'] is True
 
         # Simula cierre/reinicio del backend manteniendo almacenamiento persistente.
@@ -45,7 +46,7 @@ def test_health_and_mobile_style_chat_roundtrip():
             'user_id':'mobile_user', 'session_id':'phone_session_2',
             'message':'¿Cuál es mi color favorito?'
         })
-        assert second.status_code == 200
+        assert second.status_code == 200, second.status_code
         assert 'azul' in second.json()['text'].lower()
 
 def test_api_rejects_invalid_payload():

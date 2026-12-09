@@ -34,6 +34,8 @@ def test_wrong_key_rejected():
     assert r.status_code == 401
 
 def test_valid_key_accepted():
+    os.environ["ALMA_OWNER_USER_ID"] = PAYLOAD["user_id"]
+
     os.environ["ALMA_API_KEY"] = "test_alma_key"
     api_module.alma = FakeAlma()
     client = TestClient(api_module.app)
@@ -44,6 +46,15 @@ def test_valid_key_accepted():
     )
     assert r.status_code == 200
     assert r.json()["text"] == "AUTH_OK"
+
+    denied = client.post(
+        "/chat",
+        headers={"X-ALMA-API-Key": "test_alma_key"},
+        json=dict(PAYLOAD, user_id="otro_usuario")
+    )
+    assert denied.status_code == 403
+    print("AISLAMIENTO DEL PROPIETARIO OK")
+
 
 if __name__ == "__main__":
     tests = [
