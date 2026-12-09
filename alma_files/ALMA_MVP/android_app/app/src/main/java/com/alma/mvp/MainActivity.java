@@ -40,6 +40,7 @@ public class MainActivity extends AppCompatActivity {
     private final String userId = "android_prueba_alarmas_0810";
     private String sessionId;
 
+    private volatile boolean writtenChatMode = false;
     private TextView chatText;
     private EditText messageInput;
     private Button sendButton;
@@ -172,6 +173,8 @@ cameraButton.setOnClickListener(v -> openCamera());
                 tts.setPitch(1.00f);
             }
         });
+
+        setupWrittenChatMode();
 
         sendButton.setOnClickListener(v -> {
             if (tokenStore.load() == null) {
@@ -705,7 +708,7 @@ cameraButton.setOnClickListener(v -> openCamera());
                         token
                 );
 
-                byte[] audio = api.tts(reply, token);
+                byte[] audio = replyAudio(reply, token);
 
                 runOnUiThread(() -> {
                     waitingForResponse = false;
@@ -1206,7 +1209,7 @@ protected void onResume() {
     private void finishTvCommand(String reply, String token) {
         new Thread(() -> {
             try {
-                byte[] audio = api.tts(reply, token);
+                byte[] audio = replyAudio(reply, token);
 
                 runOnUiThread(() -> {
                     waitingForResponse = false;
@@ -1277,7 +1280,7 @@ protected void onResume() {
 
         new Thread(() -> {
             try {
-                byte[] audio = api.tts(finalReply, token);
+                byte[] audio = replyAudio(finalReply, token);
 
                 runOnUiThread(() -> {
                     waitingForResponse = false;
@@ -1439,7 +1442,7 @@ protected void onResume() {
                                         token
                                 );
 
-                                byte[] audio = api.tts(reply, token);
+                                byte[] audio = replyAudio(reply, token);
 
                                 runOnUiThread(() -> {
                                     waitingForResponse = false;
@@ -1946,6 +1949,99 @@ protected void onResume() {
         sendMessagePayload("__IMAGE__:" + Base64.encodeToString(imageBytes, Base64.NO_WRAP));
     }
 
+    private void setupWrittenChatMode() {
+        Button toggle = findViewById(R.id.chatModeButton);
+        android.view.View normal = findViewById(R.id.standardChatPanel);
+        LinearLayout written = findViewById(R.id.writtenChatPanel);
+        LinearLayout composer = findViewById(R.id.writtenComposer);
+        ScrollView scroll = findViewById(R.id.chatScroll);
+
+        LinearLayout original =
+            (LinearLayout) scroll.getParent();
+
+        int scrollIndex = original.indexOfChild(scroll);
+        int inputIndex = original.indexOfChild(messageInput);
+        int sendIndex = original.indexOfChild(sendButton);
+
+        android.view.ViewGroup.LayoutParams scrollParams = scroll.getLayoutParams();
+        android.view.ViewGroup.LayoutParams inputParams = messageInput.getLayoutParams();
+        android.view.ViewGroup.LayoutParams sendParams = sendButton.getLayoutParams();
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button attach = new Button(this);
+        attach.setText("ARCHIVO");
+
+        Button microphone = new Button(this);
+        microphone.setText("MICROFONO");
+
+        actions.addView(attach,
+            new LinearLayout.LayoutParams(0, -2, 1f));
+
+        actions.addView(microphone,
+            new LinearLayout.LayoutParams(0, -2, 1f));
+
+        written.addView(actions,
+            written.indexOfChild(composer));
+
+        attach.setOnClickListener(v -> {
+            if (!waitingForResponse && !audioPlaying)
+                fileButton.performClick();
+        });
+
+        microphone.setOnClickListener(v -> {
+            if (waitingForResponse || audioPlaying || manualVoiceActive)
+                return;
+
+            if (writtenChatMode)
+                toggle.performClick();
+
+            if (!writtenChatMode)
+                voiceButton.performClick();
+        });
+
+        toggle.setOnClickListener(v -> {
+            if (waitingForResponse || audioPlaying || manualVoiceActive) return;
+
+            if (!writtenChatMode) {
+                original.removeView(scroll);
+                original.removeView(messageInput);
+                original.removeView(sendButton);
+
+                written.addView(scroll, 0,
+                    new LinearLayout.LayoutParams(-1, 0, 1f));
+
+                composer.addView(messageInput,
+                    new LinearLayout.LayoutParams(0, -2, 1f));
+
+                composer.addView(sendButton,
+                    new LinearLayout.LayoutParams(-2, -2));
+
+                normal.setVisibility(android.view.View.GONE);
+                written.setVisibility(android.view.View.VISIBLE);
+                writtenChatMode = true;
+                toggle.setText("VOLVER AL MODO DE VOZ");
+            } else {
+                written.removeView(scroll);
+                composer.removeView(messageInput);
+                composer.removeView(sendButton);
+
+                original.addView(scroll, scrollIndex, scrollParams);
+                original.addView(messageInput, inputIndex, inputParams);
+                original.addView(sendButton, sendIndex, sendParams);
+
+                written.setVisibility(android.view.View.GONE);
+                normal.setVisibility(android.view.View.VISIBLE);
+                writtenChatMode = false;
+                toggle.setText("MODO ESCRITO");
+            }
+
+            scroll.post(() -> scroll.scrollTo(0,
+                chatText.getHeight()));
+        });
+    }
+
     private void sendMessage() {
         sendMessagePayload(messageInput.getText().toString().trim());
     }
@@ -2052,11 +2148,18 @@ protected void onResume() {
                     ? api.chat(userId, sessionId, message, token)
                     : message.startsWith("__IMAGE__:") ? api.chatWithImage(userId, sessionId, "Mirá esta imagen y contame qué ves", message.substring(10), "image/jpeg", token) : AlmaReadOnlyCoordinator.reply(getApplicationContext(), api, userId, sessionId, message, token);
                 if (!privateTurn && openYoutubeReply(reply)) { runOnUiThread(() -> sendButton.setEnabled(true)); return; }
-                byte[] audio = api.tts(reply, token);
+                byte[] audio = replyAudio(reply, token);
 
                 runOnUiThread(() -> {
                     waitingForResponse = false;
                     if (!privateTurn) append("ALMA: " + reply);
+                    else if (writtenChatMode) {
+                        new android.app.AlertDialog.Builder(this)
+                            .setTitle("Respuesta privada")
+                            .setMessage(reply)
+                            .setPositiveButton("Cerrar", null)
+                            .show();
+                    }
                     playAudio(audio);
                 });
             } catch (Exception e) {
@@ -2089,7 +2192,19 @@ protected void onResume() {
 
     private boolean openYoutubeReply(String r){int p=r.indexOf("youtube.com/watch?v=");if(p<0)return false;int s=p+20,e=s;String ok="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";while(e<r.length()&&ok.indexOf(r.charAt(e))>=0)e++;String id=r.substring(s,e);if(id.isEmpty())return false;runOnUiThread(()->{waitingForResponse=false;append("ALMA: Abriendo video en YouTube");Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/watch?v="+id));i.setPackage("com.google.android.youtube");try{startActivity(i);}catch(Exception ex){i.setPackage(null);startActivity(i);}});return true;}
 
+    private byte[] replyAudio(String reply, String token)
+            throws Exception {
+        if (writtenChatMode) return null;
+        return api.tts(reply, token);
+    }
+
     private void playAudio(byte[] audio) {
+        if (audio == null && writtenChatMode) {
+            audioPlaying = false;
+            resumeHandsFreeAfterResponse();
+            return;
+        }
+
         try {
             audioPlaying = true;
 
@@ -2170,6 +2285,10 @@ protected void onResume() {
 
         ChatHistoryStore.append(this, line);
         chatText.setText(ChatHistoryStore.load(this));
+        if (writtenChatMode) {
+            ScrollView scroll = findViewById(R.id.chatScroll);
+            scroll.post(() -> scroll.scrollTo(0, chatText.getHeight()));
+        }
     }
 
     @Override
