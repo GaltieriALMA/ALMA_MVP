@@ -1,14 +1,59 @@
 """Investigacion publica, aislada y de solo lectura."""
 
 from urllib.parse import urlparse
+import sqlite3
+from backend.research_budget import reserve, finish, valid_owner
+from uuid import uuid4
+from backend.research_crypto import report_key
 
-def investigate(client, model, topic, *, enabled=False):
+
+def investigate(client, model, topic, *, enabled=False,
+                budget_path=None, daily_limit=None, monthly_limit=None, owner_id=None):
     if not enabled:
         return {"status": "disabled"}
 
     if not isinstance(topic, str) or not 5 <= len(topic.strip()) <= 300:
         raise ValueError("Tema invalido")
 
+    if not budget_path:
+        return {"status": "budget_unavailable"}
+
+    if type(daily_limit) is not int or type(monthly_limit) is not int:
+        return {"status": "budget_unavailable"}
+
+    if not valid_owner(owner_id):
+        return {"status": "owner_required"}
+
+    try:
+        report_key()
+    except ValueError:
+        return {"status": "encryption_unavailable"}
+
+    run_id = uuid4().hex
+
+    try:
+        allowed = reserve(budget_path, daily_limit, monthly_limit, run_id, owner_id=owner_id)
+    except (ValueError, sqlite3.Error, OSError):
+        return {"status": "budget_unavailable"}
+
+    if not allowed:
+        return {"status": "budget_exhausted"}
+
+    try:
+        result = execute_research(client, model, topic)
+    except Exception:
+        result = {"status": "failed"}
+
+    try:
+        finish(budget_path, run_id, result["status"], result, owner_id=owner_id)
+    except (ValueError, sqlite3.Error, OSError):
+        return {"status": "audit_unavailable"}
+
+    result["run_id"] = run_id
+    return result
+
+
+def execute_research(client, model, topic):
     response = client.responses.create(
         model=model,
         instructions=(

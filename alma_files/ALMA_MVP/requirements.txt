@@ -3,3 +3,4 @@ python-dotenv
 fastapi
 uvicorn
 yfinance
+cryptography==51.0.1
