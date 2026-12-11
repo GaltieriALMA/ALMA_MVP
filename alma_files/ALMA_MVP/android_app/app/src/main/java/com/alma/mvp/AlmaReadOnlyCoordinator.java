@@ -461,7 +461,10 @@ public final class AlmaReadOnlyCoordinator {
             for (int i = 0; i < steps.length(); i++) {
                 JSONObject step = steps.getJSONObject(i);
                 String kind = step.getString("kind");
-                if ("hora".equals(kind) || "clima".equals(kind)) additional.put(step);
+                if ("hora".equals(kind)
+                        || "clima".equals(kind)
+                        || "ubicacion".equals(kind))
+                    additional.put(step);
             }
             if (additional.length() == 0) return pendingReply;
             return pendingReply + "\n" + executeSteps(context, api,
