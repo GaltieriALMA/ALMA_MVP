@@ -1,0 +1,17 @@
+{
+  "topic": "Gravedad",
+  "status": "reviewed_manual",
+  "notes": [
+    {
+      "knowledge": "La gravedad se manifiesta como atraccion.",
+      "provider": "wikipedia",
+      "source": "https://es.wikipedia.org/w/index.php?oldid=176689263"
+    },
+    {
+      "knowledge": "La gravedad permite que los planetas orbiten estrellas.",
+      "provider": "nasa",
+      "source": "https://spaceplace.nasa.gov/what-is-gravity/sp/"
+    }
+  ],
+  "original_sha256": "177a1f18288f8a6958f0186adbad1fb5afab5b1149fc39074e474b3b5f327fc6"
+}
