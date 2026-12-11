@@ -129,21 +129,39 @@ public final class AlmaReadOnlyCoordinator {
             android.content.Context context, AlmaApiClient api,
             String userId, String sessionId, String pending,
             JSONObject decision, String message, String token) throws Exception {
-        if (pending == null || decision == null) return null;
+        if (decision == null) return null;
+
         AlmaPendingQuestions q = questions(context);
         String action = decision.optString("action", "keep");
-        switch (action) {
-            case "show":
-                return q.isCurrent(pending) ? pending : null;
-            case "explain": {
-                synchronized (q) {
-                    if (!q.isCurrent(pending)) return null;
+
+        if ("show".equals(action) || "explain".equals(action)) {
+            synchronized (q) {
+                String current = q.peek();
+
+                if (current == null)
+                    return "Mi registro interno no contiene una pregunta pendiente actualmente.";
+
+                if (pending != null && !pending.equals(current))
+                    return "El estado de mis pendientes cambio durante la consulta.";
+
+                String result = "Mi pregunta pendiente es: " + current;
+
+                if ("explain".equals(action)) {
                     String reason = q.peekReason();
+
                     if (reason == null || reason.trim().isEmpty())
-                        return "No tengo registrado el motivo de esa pregunta. No quiero inventarlo.";
-                    return "El motivo que registre fue: " + reason;
+                        result += "\\nNo tengo registrado su motivo original ni un objetivo de aprendizaje verificable.";
+                    else
+                        result += "\\nMotivo registrado: " + reason;
                 }
+
+                return result + "\\nLa pregunta permanece abierta.";
             }
+        }
+
+        if (pending == null) return null;
+
+        switch (action) {
             case "defer":
                 return q.deferIfCurrent(pending, System.currentTimeMillis() + 3600000L)
                     ? "Conservaré mi pregunta para más adelante." : null;

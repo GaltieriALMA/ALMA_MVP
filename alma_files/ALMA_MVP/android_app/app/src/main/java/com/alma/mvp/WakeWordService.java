@@ -181,9 +181,10 @@ public class WakeWordService extends Service
                     reason = review.optString("reason", "").trim();
                     if ("ask".equals(action)) {
                         question = review.optString("question", "").trim();
-                        if (!reason.isEmpty() && reason.length() <= 500
-                                && !question.isEmpty() && question.length() <= 500
-                                && (pending == null || pending.equals(question)))
+                        if (!question.isEmpty() && question.length() <= 500
+                                && ((pending != null && pending.equals(question))
+                                    || (pending == null && !reason.isEmpty()
+                                        && reason.length() <= 500)))
                             prepared = api.tts(question, token);
                     }
                 }
@@ -201,12 +202,8 @@ public class WakeWordService extends Service
                 try {
                     synchronized (q) {
                         if (!q.isCurrent(pending)) return;
-                        if ("resolved".equals(decision) && pending != null
-                                && !proof.trim().isEmpty()) {
-                            // Archive the closed question and its context; do not run tasks.
-                            q.discardIfCurrent(pending);
-                            return;
-                        }
+                        // Una revision autonoma no autoriza cerrar pendientes.
+                        if ("resolved".equals(decision)) return;
                         if (!"ask".equals(decision) || speech == null || speech.length == 0
                                 || invitation == null || invitation.isEmpty()) return;
                         if (pending == null && !q.offerInitiative(invitation, motive)) return;
