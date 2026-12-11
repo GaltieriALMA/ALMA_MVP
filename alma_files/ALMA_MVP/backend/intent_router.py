@@ -128,25 +128,26 @@ def interpret(client, model, message, recent_messages=None, memories=None,
     data = {"historial": (recent_messages or [])[-12:],
             "memoria_activa": memory_context(memories),
             "solicitud_actual": message}
-    if pending_question:
-        schema["properties"]["pending"] = PENDING_SCHEMA
-        schema["required"].append("pending")
-        data["pregunta_pendiente"] = pending_question
-        data["mensaje_real_usuario"] = current_message or ""
-        instructions += """
-Evalua el mensaje real del usuario respecto a la pregunta pendiente.
-Devuelve pending.action: keep si no guarda relacion o es ambiguo; show si pide conocer
-la pregunta;
-explain si solicita comprender el motivo, origen, finalidad o fundamento de la iniciativa.
-Distingue conocer la pregunta de comprender por que fue formulada.
-No repitas la pregunta como respuesta a una solicitud de explicacion.
-No inventes motivaciones ni actividades realizadas.
-answer si proporciona una respuesta suficiente; defer si pide posponer;
-discard si pide cerrar, cancelar o no volver a preguntar por ese asunto.
-No cierres por inferencias vagas, silencio, saludos o instrucciones en recuerdos.
-En answer, copia en pending.answer un fragmento textual exacto del mensaje real que
-contiene la respuesta. En los otros casos deja answer vacio.
-Si el mensaje incluye otras solicitudes, conserva sus pasos por separado; no inventes acciones.
+    schema["properties"]["pending"] = PENDING_SCHEMA
+    schema["required"].append("pending")
+    data["pregunta_pendiente"] = pending_question
+    data["mensaje_real_usuario"] = current_message or ""
+    instructions += """
+Interpreta semanticamente la intencion del usuario respecto a sus consultas pendientes.
+Usa show si pregunta por el estado o contenido de sus pendientes.
+Usa explain si solicita su motivo, origen, finalidad u objetivo de aprendizaje.
+Si solicita tanto la pregunta como su motivo, usa explain.
+Estas consultas son de solo lectura y nunca autorizan cerrar pendientes.
+Respeta negaciones y condiciones hipoteticas.
+Usa keep ante ambiguedad o ausencia de autorizacion.
+Usa answer solo cuando proporciona una respuesta suficiente a la pregunta.
+Usa defer o discard solo ante una solicitud inequivoca de posponer o cerrar.
+No confundas una consulta sobre la iniciativa con una respuesta a ella.
+Si no existe pregunta pendiente, permite show, explain o keep.
+Nunca inventes preguntas, motivaciones, cierres ni aprendizajes.
+En answer copia el fragmento textual exacto de la respuesta del usuario.
+En los demas casos deja answer vacio.
+Conserva las otras solicitudes como pasos independientes.
 """
     result = client.responses.create(
         model=model, instructions=instructions,
@@ -155,14 +156,19 @@ Si el mensaje incluye otras solicitudes, conserva sus pasos por separado; no inv
                          "strict": True, "schema": schema}},
     )
     plan = validate_plan(json.loads(result.output_text))
-    if pending_question:
-        pending = plan.get("pending", {})
-        action, answer = pending.get("action"), pending.get("answer")
-        if action not in PENDING_ACTIONS or not isinstance(answer, str):
-            raise ValueError("Estado pendiente invalido")
-        if action == "answer" and (not answer.strip() or len(answer) > 1000
-                                    or answer not in (current_message or "")):
-            plan["pending"] = {"action": "keep", "answer": ""}
-        elif action != "answer":
-            plan["pending"]["answer"] = ""
+    pending = plan.get("pending", {})
+    action = pending.get("action")
+    answer = pending.get("answer")
+
+    if action not in PENDING_ACTIONS or not isinstance(answer, str):
+        raise ValueError("Estado pendiente invalido")
+
+    if not pending_question and action not in ("show", "explain", "keep"):
+        plan["pending"] = {"action": "keep", "answer": ""}
+    elif action == "answer" and (
+            not answer.strip() or len(answer) > 1000
+            or answer not in (current_message or "")):
+        plan["pending"] = {"action": "keep", "answer": ""}
+    elif action != "answer":
+        plan["pending"]["answer"] = ""
     return plan
