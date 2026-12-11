@@ -15,15 +15,15 @@ android {
         applicationId = "com.alma.mvp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 75
-        versionName = "0.8.22-iniciativa-inteligente"
+        versionCode = 76
+        versionName = "0.8.23-gps-chat"
         buildConfigField("String", "ALMA_BASE_URL", "\"$almaBaseUrl\"")
         manifestPlaceholders["usesCleartext"] = "false"
     }
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".correcciones.prueba"
-            resValue("string", "nombre_alma_prueba", "ALMA CORRECCIONES 0.8.20")
+            resValue("string", "nombre_alma_prueba", "ALMA CORRECCIONES 0.8.21")
             manifestPlaceholders["usesCleartext"] = "false"
         }
         getByName("release") {
