@@ -1,4 +1,3 @@
-
 import os
 import json
 import sqlite3
@@ -8,6 +7,79 @@ from backend.free_study import TOPICS, study_public
 
 SEED = Path(__file__).with_name(
     "study_knowledge_seed.json")
+
+
+from backend.study_secondary import SOURCES, retrieve
+import hashlib
+
+def collect_review(db, day, first):
+
+    topic = first["topic"]
+
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS study_reviews (
+            day TEXT PRIMARY KEY,
+            topic TEXT NOT NULL,
+            status TEXT NOT NULL,
+            evidence TEXT,
+            sha256 TEXT
+        )
+    """)
+
+    previous = db.execute(
+        "SELECT status FROM study_reviews WHERE day=?",
+        (day,)
+    ).fetchone()
+
+    if previous:
+        return previous[0]
+
+    status = "secondary_not_configured"
+    data = None
+    digest = None
+
+    if topic in SOURCES:
+        try:
+            second = retrieve(topic, True)
+
+            provider, url = SOURCES[topic]
+
+            if (
+                second["status"] != "pending_verification"
+                or second["topic"] != topic
+                or second["provider"] != provider
+                or second["source"] != url
+                or second["provider"] == first["provider"]
+                or second["learned"] is not False
+                or not 1 <= len(second["content"]) <= 6000
+            ):
+                raise ValueError("Fuente invalida")
+
+            data = json.dumps({
+                "topic": topic,
+                "sources": [first, second],
+                "status": "pending_verification",
+                "learned": False
+            }, ensure_ascii=False, sort_keys=True)
+
+            digest = hashlib.sha256(
+                data.encode()).hexdigest()
+
+            status = "pending_verification"
+
+        except Exception:
+            status = "secondary_unavailable"
+
+    db.execute(
+        "INSERT OR IGNORE INTO study_reviews "
+        "VALUES (?, ?, ?, ?, ?)",
+        (day, topic, status, data, digest)
+    )
+
+    db.commit()
+
+    return status
+
 
 def run_once(authorized=False):
 
@@ -115,9 +187,15 @@ def run_once(authorized=False):
 
         db.commit()
 
+        review = "not_available"
+
+        if status == "pending_verification":
+            review = collect_review(db, day, result)
+
         return {
             "status": status,
             "topic": topic,
+            "review": review,
             "learned": False
         }
 
