@@ -38,5 +38,5 @@ class AlmaApplication:
             sessions=self.sessions,
         )
 
-    def chat(self, user_id: str, session_id: str, message: str) -> dict:
-        return self.engine.process_message(user_id, session_id, message)
+    def chat(self, user_id: str, session_id: str, message: str, task_context: str | None = None) -> dict:
+        return self.engine.process_message(user_id, session_id, message, task_context)

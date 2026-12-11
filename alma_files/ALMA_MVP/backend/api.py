@@ -38,6 +38,7 @@ class ChatRequest(BaseModel):
     user_id: str = Field(min_length=1, max_length=128)
     session_id: str = Field(min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=12000)
+    task_context: str | None = Field(default=None, max_length=24000)
     image_base64: str | None = None
     mime_type: str = "image/jpeg"
     file_base64: str | None = None
@@ -604,6 +605,7 @@ def chat(
             user_id=request.user_id,
             session_id=request.session_id,
             message=request.message,
+            task_context=request.task_context,
         )
         return ChatResponse(**result)
     except Exception as exc:
