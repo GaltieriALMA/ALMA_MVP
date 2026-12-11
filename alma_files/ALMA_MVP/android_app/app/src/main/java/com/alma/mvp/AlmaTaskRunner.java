@@ -19,6 +19,12 @@ public final class AlmaTaskRunner {
 
     public static List<Result> execute(
             List<Callable<Result>> tasks) {
+        return execute(tasks, null);
+    }
+
+    public static List<Result> execute(
+            List<Callable<Result>> tasks,
+            java.util.function.Consumer<Result> observer) {
 
         if (tasks.size() > 12)
             throw new IllegalArgumentException(
@@ -41,6 +47,8 @@ public final class AlmaTaskRunner {
                     "Tarea no completada: "
                     + e.getClass().getSimpleName()));
             }
+            if (observer != null)
+                observer.accept(results.get(results.size()-1));
         }
 
         return results;

@@ -15,8 +15,8 @@ android {
         applicationId = "com.alma.mvp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 76
-        versionName = "0.8.23-gps-chat"
+        versionCode = 77
+        versionName = "0.8.24-contexto-inteligente"
         buildConfigField("String", "ALMA_BASE_URL", "\"$almaBaseUrl\"")
         manifestPlaceholders["usesCleartext"] = "false"
     }

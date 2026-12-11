@@ -97,6 +97,10 @@ public class AlmaApiClient {
     }
 
     public String chat(String userId, String sessionId, String message, String accessToken) throws Exception {
+        return chat(userId, sessionId, message, accessToken, null);
+    }
+
+    public String chat(String userId, String sessionId, String message, String accessToken, String taskContext) throws Exception {
         URL url = new URL(ApiConfig.BASE_URL + "/chat");
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("POST");
@@ -113,6 +117,8 @@ public class AlmaApiClient {
         payload.put("user_id", userId);
         payload.put("session_id", sessionId);
         payload.put("message", message);
+        if (taskContext != null && !taskContext.isEmpty())
+            payload.put("task_context", taskContext);
 
         try (OutputStream out = connection.getOutputStream()) {
             out.write(payload.toString().getBytes(StandardCharsets.UTF_8));
