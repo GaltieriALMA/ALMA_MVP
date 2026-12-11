@@ -7,7 +7,8 @@ public final class AlmaCapabilityCatalog {
     public static String describe() {
         return String.join("\n",
             "hora: consultar reloj local y zonas horarias.",
-            "clima: consultar datos meteorologicos por ciudad.",
+            "clima: consultar datos meteorologicos por ciudad o ubicacion actual.",
+            "ubicacion: consultar posicion actual con permiso del dispositivo.",
             "memoria: recuperar recuerdos existentes.",
             "conversacion: razonar, traducir y explicar.",
             "alarma: programar tareas solicitadas por el usuario.",
@@ -25,6 +26,7 @@ public final class AlmaCapabilityCatalog {
     public static boolean isReadOnly(String kind) {
         return "hora".equals(kind)
             || "clima".equals(kind)
+            || "ubicacion".equals(kind)
             || "conversacion".equals(kind);
     }
 }

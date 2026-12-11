@@ -36,34 +36,9 @@ public final class AlmaWorldClock {
         if (country != null)
             return country;
 
-        HttpURLConnection c = null;
 
         try {
-            String query = URLEncoder.encode(
-                place.trim(), "UTF-8");
-
-            c = (HttpURLConnection) new URL(
-                "https://geocoding-api.open-meteo.com/v1/search"
-                + "?name=" + query
-                + "&count=10&language=es"
-            ).openConnection();
-
-            c.setConnectTimeout(7000);
-            c.setReadTimeout(7000);
-
-            StringBuilder body = new StringBuilder();
-
-            try (BufferedReader r = new BufferedReader(
-                    new InputStreamReader(
-                        c.getInputStream(),
-                        StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = r.readLine()) != null)
-                    body.append(line);
-            }
-
-            JSONArray results = new JSONObject(
-                body.toString()).optJSONArray("results");
+            JSONArray results = com.alma.mvp.AlmaGeoResolver.search(place);
 
             if (results == null || results.length() == 0)
                 return "No encontre la ubicacion: " + place;
@@ -71,11 +46,25 @@ public final class AlmaWorldClock {
             JSONObject city = results.getJSONObject(0);
 
             if (results.length() > 1) {
+                String zone = city.optString("timezone", "");
+                boolean sameZone = !zone.isEmpty();
+
+                for (int i = 1; i < results.length(); i++) {
+                    sameZone &= zone.equals(
+                        results.getJSONObject(i)
+                            .optString("timezone", ""));
+                }
+
+                if (place.contains(",") && sameZone)
+                    return "Hora en " + place + ": "
+                        + format(now, zone);
+
+
                 long a = city.optLong("population", 0);
                 long b = results.getJSONObject(1)
                     .optLong("population", 0);
 
-                if (a < 100000 || a < 10 * Math.max(1, b))
+                if (place.contains(",") || a < 100000 || a < 10 * Math.max(1, b))
                     return "Necesito el pais o provincia de " + place;
             }
 
@@ -86,8 +75,6 @@ public final class AlmaWorldClock {
 
         } catch (Exception e) {
             return "No pude verificar la hora de " + place;
-        } finally {
-            if (c != null) c.disconnect();
         }
     }
 }

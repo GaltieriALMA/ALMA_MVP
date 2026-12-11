@@ -153,7 +153,7 @@ public class AlmaAlarmService extends Service {
                         if (weather) {
                             String fallback =
                                 com.alma.mvp.AlmaLocalInfoCommand
-                                    .weatherSummary(places);
+                                    .weatherSummary(this, places);
 
                             saveSpokenHistory(fallback);
                             speakWithAlmaVoice(
@@ -182,7 +182,7 @@ public class AlmaAlarmService extends Service {
         if (weather) {
             speakWithAlmaVoice(greeting, () -> new Thread(() -> {
                 String report = com.alma.mvp.AlmaLocalInfoCommand
-                        .weatherSummary(places);
+                        .weatherSummary(this, places);
                 saveSpokenHistory(report);
                 speakWithAlmaVoice(report, afterSpeech);
             }, "ALMA-Weather").start());

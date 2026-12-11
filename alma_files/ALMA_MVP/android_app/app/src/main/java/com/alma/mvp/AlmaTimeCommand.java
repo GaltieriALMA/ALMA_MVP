@@ -73,13 +73,27 @@ public final class AlmaTimeCommand {
     }
 
     public static String respondDirect(String message) {
-        String reply = respond(message);
-        if (reply != null && reply.startsWith("Son las ")
-                && !normalized(message).matches(
-                    CLOCK + "(?: por favor)?")) {
-            return null;
-        }
-        return reply;
+        if (message == null) return null;
+
+        String text = normalized(message);
+
+        if (text.matches(CLOCK + "(?: por favor)?"))
+            return respond(message);
+
+        String date =
+            "(?:alma )?(?:por favor )?"
+            + "(?:decime |dime |me decis |me podes decir )?"
+            + "(?:que dia es|que fecha es|fecha de hoy|"
+            + "fecha completa|dia de hoy|en que fecha estamos|"
+            + "en que ano estamos|que ano es|ano actual|"
+            + "en que mes estamos|que mes es|mes actual|"
+            + "cual es el mes|que dia mes y ano es)"
+            + "(?: hoy)?(?: por favor)?";
+
+        if (text.matches(date))
+            return respond(message);
+
+        return null;
     }
 
     public static String withClockContext(String message) {

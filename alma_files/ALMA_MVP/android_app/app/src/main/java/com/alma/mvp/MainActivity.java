@@ -489,7 +489,7 @@ cameraButton.setOnClickListener(v -> openCamera());
         append("Vos: " + message);
         messageInput.setText("");
         waitingForResponse = true;
-        sendButton.setEnabled(false);
+        setChatSendEnabled(false);
         finishTvCommand(AlmaVisualRouteStore.summary(this), token);
         return true;
     }
@@ -629,7 +629,7 @@ cameraButton.setOnClickListener(v -> openCamera());
         }
 
         waitingForResponse = true;
-        sendButton.setEnabled(false);
+        setChatSendEnabled(false);
         append("Vos: [Archivo]");
 
         new Thread(() -> {
@@ -712,7 +712,7 @@ cameraButton.setOnClickListener(v -> openCamera());
 
                 runOnUiThread(() -> {
                     waitingForResponse = false;
-                    sendButton.setEnabled(true);
+                    setChatSendEnabled(true);
                     append("ALMA: " + reply);
                     playAudio(audio);
                 });
@@ -720,7 +720,7 @@ cameraButton.setOnClickListener(v -> openCamera());
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     waitingForResponse = false;
-                    sendButton.setEnabled(true);
+                    setChatSendEnabled(true);
                     append(
                             "ALMA: No pude analizar ese archivo: "
                                     + String.valueOf(e.getMessage())
@@ -756,7 +756,7 @@ cameraButton.setOnClickListener(v -> openCamera());
     @Override
 protected void onResume() {
     super.onResume();
-    if (chatText != null) chatText.setText(ChatHistoryStore.load(this));
+    if (chatText != null) renderChatHistory(ChatHistoryStore.load(this));
     android.content.SharedPreferences p=getSharedPreferences("alma_alarm_log",MODE_PRIVATE); if(p.getBoolean("spoken_history_unread",false)){String s=p.getString("spoken_history",""); if(s!=null&&!s.trim().isEmpty()) append("ALMA [alarmas]: "+s); p.edit().putString("spoken_history","").putBoolean("spoken_history_unread",false).apply();}
 
     refreshMeetingModeButton();
@@ -1192,7 +1192,7 @@ protected void onResume() {
 
         append("Vos: " + message);
         messageInput.setText("");
-        sendButton.setEnabled(false);
+        setChatSendEnabled(false);
 
         TvDirectBridge.Callback callback = (ok, reply) ->
                 runOnUiThread(() -> finishTvCommand(reply, token));
@@ -1213,14 +1213,14 @@ protected void onResume() {
 
                 runOnUiThread(() -> {
                     waitingForResponse = false;
-                    sendButton.setEnabled(true);
+                    setChatSendEnabled(true);
                     append("ALMA: " + reply);
                     playAudio(audio);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     waitingForResponse = false;
-                    sendButton.setEnabled(true);
+                    setChatSendEnabled(true);
                     append("ALMA: " + reply);
                     resumeHandsFreeAfterResponse();
                 });
@@ -1273,7 +1273,7 @@ protected void onResume() {
 
         append("Vos: " + message);
         messageInput.setText("");
-        sendButton.setEnabled(false);
+        setChatSendEnabled(false);
         waitingForResponse = true;
 
         String finalReply = reply;
@@ -1284,7 +1284,7 @@ protected void onResume() {
 
                 runOnUiThread(() -> {
                     waitingForResponse = false;
-                    sendButton.setEnabled(true);
+                    setChatSendEnabled(true);
                     append("ALMA: " + finalReply);
                     playAudio(audio);
                 });
@@ -1292,7 +1292,7 @@ protected void onResume() {
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     waitingForResponse = false;
-                    sendButton.setEnabled(true);
+                    setChatSendEnabled(true);
                     append("ALMA: " + finalReply);
                     resumeHandsFreeAfterResponse();
                 });
@@ -1333,7 +1333,7 @@ protected void onResume() {
         waitingForResponse = true;
         append("Vos: " + message);
         messageInput.setText("");
-        sendButton.setEnabled(false);
+        setChatSendEnabled(false);
 
         new Thread(() -> {
             try {
@@ -1343,7 +1343,7 @@ protected void onResume() {
 
                 runOnUiThread(() -> {
                     waitingForResponse = false;
-                    sendButton.setEnabled(true);
+                    setChatSendEnabled(true);
                     append("ALMA: Reproduciendo en YouTube: " + title);
 
                     Intent i = new Intent(
@@ -1362,7 +1362,7 @@ protected void onResume() {
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     waitingForResponse = false;
-                    sendButton.setEnabled(true);
+                    setChatSendEnabled(true);
                     append("ALMA: No pude encontrar ese video en YouTube.");
                     resumeHandsFreeAfterResponse();
                 });
@@ -1392,7 +1392,7 @@ protected void onResume() {
 
         append("Vos: " + message);
         messageInput.setText("");
-        sendButton.setEnabled(false);
+        setChatSendEnabled(false);
 
         File frame = new File(
                 getCacheDir(),
@@ -1446,7 +1446,7 @@ protected void onResume() {
 
                                 runOnUiThread(() -> {
                                     waitingForResponse = false;
-                                    sendButton.setEnabled(true);
+                                    setChatSendEnabled(true);
                                     append("ALMA: " + reply);
                                     playAudio(audio);
                                 });
@@ -1454,7 +1454,7 @@ protected void onResume() {
                             } catch (Exception e) {
                                 runOnUiThread(() -> {
                                     waitingForResponse = false;
-                                    sendButton.setEnabled(true);
+                                    setChatSendEnabled(true);
                                     append("ALMA: No pude interpretar lo que estoy viendo.");
                                     resumeHandsFreeAfterResponse();
                                 });
@@ -1470,7 +1470,7 @@ protected void onResume() {
                     ) {
                         frame.delete();
                         waitingForResponse = false;
-                        sendButton.setEnabled(true);
+                        setChatSendEnabled(true);
                         append("ALMA: No pude mirar en este momento.");
                         resumeHandsFreeAfterResponse();
                     }
@@ -1949,6 +1949,247 @@ protected void onResume() {
         sendMessagePayload("__IMAGE__:" + Base64.encodeToString(imageBytes, Base64.NO_WRAP));
     }
 
+    private int chatDp(float value) {
+        return Math.round(value *
+            getResources().getDisplayMetrics().density);
+    }
+
+
+    private CharSequence formatAlmaText(String text) {
+
+        android.text.SpannableStringBuilder out =
+            new android.text.SpannableStringBuilder();
+
+        boolean inCode = false;
+
+        String[] lines = text.split("\\n", -1);
+
+        for (int i = 0; i < lines.length; i++) {
+
+            String line = lines[i];
+
+            if (i > 0) out.append("\n");
+
+            if (line.trim().startsWith("```")) {
+                inCode = !inCode;
+                out.append(line);
+                continue;
+            }
+
+            if (inCode) {
+                out.append(line);
+                continue;
+            }
+
+            boolean heading =
+                line.matches("^#{1,6}\\s+.*");
+
+            if (heading)
+                line = line.replaceFirst(
+                    "^#{1,6}\\s+", "");
+
+            line = line.replaceFirst(
+                "^([-*])\\s+", "• ");
+
+            int start = out.length();
+
+            java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile(
+                    "(`[^`\\n]+`)|(\\*\\*([^*]+)\\*\\*)")
+                    .matcher(line);
+
+            int position = 0;
+
+            while (m.find()) {
+
+                out.append(line.substring(
+                    position, m.start()));
+
+                int begin = out.length();
+
+                if (m.group(1) != null) {
+                    out.append(m.group());
+                } else {
+                    out.append(m.group(3));
+
+                    out.setSpan(
+                        new android.text.style.StyleSpan(
+                            android.graphics.Typeface.BOLD),
+                        begin, out.length(), 33);
+                }
+
+                position = m.end();
+            }
+
+            out.append(line.substring(position));
+
+            if (heading && out.length() > start) {
+
+                out.setSpan(
+                    new android.text.style.StyleSpan(
+                        android.graphics.Typeface.BOLD),
+                    start, out.length(), 33);
+
+                out.setSpan(
+                    new android.text.style.RelativeSizeSpan(
+                        1.20f),
+                    start, out.length(), 33);
+            }
+        }
+
+        return out;
+    }
+
+    private void renderChatHistory(String history) {
+
+        if (history == null) history = "";
+
+        ScrollView scroll = findViewById(R.id.chatScroll);
+
+        if (!writtenChatMode) {
+            if (scroll.getChildAt(0) != chatText) {
+                scroll.removeAllViews();
+                scroll.addView(chatText,
+                    new ScrollView.LayoutParams(-1, -2));
+            }
+
+            chatText.setText(history);
+            return;
+        }
+
+        LinearLayout messages = new LinearLayout(this);
+        messages.setOrientation(LinearLayout.VERTICAL);
+        messages.setPadding(chatDp(4), chatDp(12),
+            chatDp(4), chatDp(12));
+
+        boolean dark =
+            (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+
+        java.util.regex.Matcher matcher =
+            java.util.regex.Pattern.compile(
+                "(?:\\A|(?<=\\n\\n))(Vos:|ALMA:|ALMA ERROR:|ALMA \\[alarmas\\]:)")
+                .matcher(history);
+
+        java.util.List<Integer> starts =
+            new java.util.ArrayList<>();
+
+        starts.add(0);
+
+        while (matcher.find()) {
+            if (matcher.start() > 0)
+                starts.add(matcher.start());
+        }
+
+        starts.add(history.length());
+
+        for (int i = 0; i + 1 < starts.size(); i++) {
+
+            String entry = history.substring(
+                starts.get(i), starts.get(i + 1)).trim();
+
+            if (entry.isEmpty()) continue;
+
+            boolean user = entry.startsWith("Vos:");
+
+            android.widget.TextView bubble =
+                new android.widget.TextView(this);
+
+            bubble.setTextSize(16);
+            bubble.setTextIsSelectable(true);
+            bubble.setLineSpacing(chatDp(4), 1f);
+            bubble.setTextColor(dark
+                ? 0xFFF5F3F8 : 0xFF202024);
+
+            bubble.setPadding(chatDp(15), chatDp(12),
+                chatDp(15), chatDp(12));
+
+            android.text.SpannableString display =
+                new android.text.SpannableString(
+                    user ? entry : formatAlmaText(entry));
+
+            int roleEnd = entry.indexOf(':');
+
+            if (roleEnd >= 0 && roleEnd < 25)
+                display.setSpan(
+                    new android.text.style.StyleSpan(
+                        android.graphics.Typeface.BOLD),
+                    0, roleEnd + 1, 33);
+
+            bubble.setText(display);
+
+            if (user) {
+                android.graphics.drawable.GradientDrawable bg =
+                    new android.graphics.drawable.GradientDrawable();
+
+                bg.setColor(dark
+                    ? 0xFF373044 : 0xFFECE6F5);
+
+                bg.setCornerRadius(chatDp(20));
+                bubble.setBackground(bg);
+
+                bubble.setMaxWidth((int)
+                    (getResources().getDisplayMetrics()
+                        .widthPixels * 0.82));
+            }
+
+            LinearLayout.LayoutParams lp =
+                new LinearLayout.LayoutParams(
+                    user ? -2 : -1, -2);
+
+            lp.gravity = user
+                ? android.view.Gravity.END
+                : android.view.Gravity.START;
+
+            lp.bottomMargin = chatDp(12);
+
+            messages.addView(bubble, lp);
+        }
+
+        scroll.removeAllViews();
+        scroll.addView(messages,
+            new ScrollView.LayoutParams(-1, -2));
+    }
+
+    private void setChatIcon(Button button, int resource) {
+
+        android.graphics.drawable.Drawable icon =
+            getDrawable(resource).mutate();
+
+        icon.setTintList(button.getTextColors());
+
+        button.setCompoundDrawablesWithIntrinsicBounds(
+            null, icon, null, null);
+    }
+
+    private TextView writtenChatStatus;
+
+    private void refreshWrittenChatStatus() {
+
+        if (writtenChatStatus == null) return;
+
+        boolean busy = writtenChatMode
+            && !sendButton.isEnabled();
+
+        writtenChatStatus.setVisibility(busy
+            ? android.view.View.VISIBLE
+            : android.view.View.GONE);
+    }
+
+    private void setChatSendEnabled(boolean enabled) {
+
+        if (android.os.Looper.myLooper()
+                != android.os.Looper.getMainLooper()) {
+            runOnUiThread(() ->
+                setChatSendEnabled(enabled));
+            return;
+        }
+
+        sendButton.setEnabled(enabled);
+        refreshWrittenChatStatus();
+    }
+
     private void setupWrittenChatMode() {
         Button toggle = findViewById(R.id.chatModeButton);
         android.view.View normal = findViewById(R.id.standardChatPanel);
@@ -1958,6 +2199,117 @@ protected void onResume() {
 
         LinearLayout original =
             (LinearLayout) scroll.getParent();
+
+        final CharSequence originalHint = messageInput.getHint();
+        final CharSequence originalSend = sendButton.getText();
+
+        final CharSequence originalSendDescription =
+            sendButton.getContentDescription();
+
+        final android.graphics.drawable.Drawable[] originalSendIcons =
+            sendButton.getCompoundDrawables();
+        final boolean originalSelectable = chatText.isTextSelectable();
+
+        final android.graphics.drawable.Drawable originalInputBackground =
+            messageInput.getBackground();
+
+        final int[] originalPadding = {
+            messageInput.getPaddingLeft(),
+            messageInput.getPaddingTop(),
+            messageInput.getPaddingRight(),
+            messageInput.getPaddingBottom()
+        };
+
+        final int originalInputType =
+            messageInput.getInputType();
+
+        final int originalMaxLines =
+            messageInput.getMaxLines();
+
+        boolean darkComposer =
+            (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+
+        android.graphics.drawable.GradientDrawable composerBg =
+            new android.graphics.drawable.GradientDrawable();
+
+        composerBg.setColor(darkComposer
+            ? 0xFF292630 : 0xFFF3F0F7);
+
+        composerBg.setCornerRadius(chatDp(24));
+
+        composerBg.setStroke(chatDp(1),
+            darkComposer ? 0xFF49434F : 0xFFD9D2E1);
+
+        composer.setBackground(composerBg);
+        composer.setPadding(chatDp(8), chatDp(6),
+            chatDp(8), chatDp(6));
+
+        composer.setGravity(
+            android.view.Gravity.BOTTOM);
+
+
+        LinearLayout writtenAvatarHeader =
+            new LinearLayout(this);
+
+        writtenAvatarHeader.setOrientation(
+            LinearLayout.HORIZONTAL);
+
+        writtenAvatarHeader.setGravity(
+            android.view.Gravity.CENTER_VERTICAL);
+
+        writtenAvatarHeader.setPadding(
+            chatDp(8), chatDp(8),
+            chatDp(8), chatDp(12));
+
+        android.widget.ImageView portrait =
+            new android.widget.ImageView(this);
+
+        portrait.setImageResource(
+            R.drawable.alma_avatar_rostro);
+
+        portrait.setScaleType(
+            android.widget.ImageView.ScaleType.CENTER_CROP);
+
+        android.graphics.drawable.GradientDrawable frame =
+            new android.graphics.drawable.GradientDrawable();
+
+        frame.setColor(0xFF30283D);
+        frame.setCornerRadius(chatDp(30));
+
+        portrait.setBackground(frame);
+        portrait.setClipToOutline(true);
+        portrait.setContentDescription("Rostro de ALMA");
+
+        writtenAvatarHeader.addView(portrait,
+            new LinearLayout.LayoutParams(
+                chatDp(56), chatDp(56)));
+
+        LinearLayout identity = new LinearLayout(this);
+        identity.setOrientation(LinearLayout.VERTICAL);
+
+        identity.setPadding(
+            chatDp(14), 0, 0, 0);
+
+        TextView name = new TextView(this);
+        name.setText("ALMA");
+        name.setTextSize(22);
+        name.setTypeface(null,
+            android.graphics.Typeface.BOLD);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Tu asistente personal");
+        subtitle.setTextSize(12);
+        subtitle.setAlpha(0.75f);
+
+        identity.addView(name);
+        identity.addView(subtitle);
+
+        writtenAvatarHeader.addView(identity);
+
+        written.addView(writtenAvatarHeader, 0,
+            new LinearLayout.LayoutParams(-1, -2));
 
         int scrollIndex = original.indexOfChild(scroll);
         int inputIndex = original.indexOfChild(messageInput);
@@ -1971,16 +2323,58 @@ protected void onResume() {
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
         Button attach = new Button(this);
-        attach.setText("ARCHIVO");
+        attach.setText("Archivo");
+        setChatIcon(attach, R.drawable.alma_chat_attach);
+        attach.setAllCaps(false);
+        attach.setContentDescription("Adjuntar archivo");
+
+        Button photo = new Button(this);
+        photo.setText("Cámara");
+        setChatIcon(photo, R.drawable.alma_chat_camera);
+        photo.setAllCaps(false);
+        photo.setContentDescription("Abrir camara");
+
+        photo.setOnClickListener(v -> {
+            if (!waitingForResponse
+                    && !audioPlaying
+                    && !manualVoiceActive)
+                cameraButton.performClick();
+        });
 
         Button microphone = new Button(this);
-        microphone.setText("MICROFONO");
+        microphone.setText("Voz");
+        setChatIcon(microphone, R.drawable.alma_chat_voice);
+        microphone.setAllCaps(false);
+        microphone.setContentDescription("Conversar por voz");
 
         actions.addView(attach,
             new LinearLayout.LayoutParams(0, -2, 1f));
 
+        actions.addView(photo,
+            new LinearLayout.LayoutParams(0, -2, 1f));
+
         actions.addView(microphone,
             new LinearLayout.LayoutParams(0, -2, 1f));
+
+        writtenChatStatus = new TextView(this);
+        writtenChatStatus.setText(
+            "ALMA está procesando...");
+        writtenChatStatus.setTextSize(13);
+        writtenChatStatus.setAlpha(0.8f);
+
+        writtenChatStatus.setPadding(
+            chatDp(12), chatDp(6),
+            chatDp(12), chatDp(6));
+
+        writtenChatStatus.setAccessibilityLiveRegion(
+            android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+        writtenChatStatus.setVisibility(
+            android.view.View.GONE);
+
+        written.addView(writtenChatStatus,
+            written.indexOfChild(composer),
+            new LinearLayout.LayoutParams(-1, -2));
 
         written.addView(actions,
             written.indexOfChild(composer));
@@ -2009,7 +2403,7 @@ protected void onResume() {
                 original.removeView(messageInput);
                 original.removeView(sendButton);
 
-                written.addView(scroll, 0,
+                written.addView(scroll, 1,
                     new LinearLayout.LayoutParams(-1, 0, 1f));
 
                 composer.addView(messageInput,
@@ -2021,7 +2415,24 @@ protected void onResume() {
                 normal.setVisibility(android.view.View.GONE);
                 written.setVisibility(android.view.View.VISIBLE);
                 writtenChatMode = true;
-                toggle.setText("VOLVER AL MODO DE VOZ");
+                refreshWrittenChatStatus();
+                toggle.setText("MODO VOZ");
+                messageInput.setHint("Escribile a ALMA...");
+                messageInput.setBackground(null);
+                messageInput.setInputType(
+                    android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+
+                messageInput.setMaxLines(6);
+                messageInput.setPadding(
+                    chatDp(12), chatDp(12),
+                    chatDp(8), chatDp(12));
+                sendButton.setText("");
+                sendButton.setContentDescription("Enviar mensaje");
+                setChatIcon(sendButton, R.drawable.alma_chat_send);
+                chatText.setTextIsSelectable(true);
+                renderChatHistory(ChatHistoryStore.load(this));
             } else {
                 written.removeView(scroll);
                 composer.removeView(messageInput);
@@ -2034,11 +2445,38 @@ protected void onResume() {
                 written.setVisibility(android.view.View.GONE);
                 normal.setVisibility(android.view.View.VISIBLE);
                 writtenChatMode = false;
+                refreshWrittenChatStatus();
                 toggle.setText("MODO ESCRITO");
+                messageInput.setHint(originalHint);
+                messageInput.setBackground(
+                    originalInputBackground);
+
+                messageInput.setInputType(
+                    originalInputType);
+
+                messageInput.setMaxLines(
+                    originalMaxLines);
+
+                messageInput.setPadding(
+                    originalPadding[0],
+                    originalPadding[1],
+                    originalPadding[2],
+                    originalPadding[3]);
+                sendButton.setText(originalSend);
+                sendButton.setContentDescription(
+                    originalSendDescription);
+
+                sendButton.setCompoundDrawables(
+                    originalSendIcons[0],
+                    originalSendIcons[1],
+                    originalSendIcons[2],
+                    originalSendIcons[3]);
+                chatText.setTextIsSelectable(originalSelectable);
+                renderChatHistory(ChatHistoryStore.load(this));
             }
 
             scroll.post(() -> scroll.scrollTo(0,
-                chatText.getHeight()));
+                (scroll.getChildAt(0) == null ? 0 : scroll.getChildAt(0).getHeight())));
         });
     }
 
@@ -2105,7 +2543,7 @@ protected void onResume() {
             if (timeReply != null) {
                 append("Vos: " + message);
                 messageInput.setText("");
-                sendButton.setEnabled(false);
+                setChatSendEnabled(false);
                 waitingForResponse = true;
                 finishTvCommand(timeReply, token);
                 return;
@@ -2140,14 +2578,14 @@ protected void onResume() {
 
         if (!privateTurn) append(message.startsWith("__IMAGE__:") ? "Vos: [Foto]" : "Vos: " + message);
         messageInput.setText("");
-        sendButton.setEnabled(false);
+        setChatSendEnabled(false);
 
         new Thread(() -> {
             try {
                 String reply = privateTurn
                     ? api.chat(userId, sessionId, message, token)
                     : message.startsWith("__IMAGE__:") ? api.chatWithImage(userId, sessionId, "Mirá esta imagen y contame qué ves", message.substring(10), "image/jpeg", token) : AlmaReadOnlyCoordinator.reply(getApplicationContext(), api, userId, sessionId, message, token);
-                if (!privateTurn && openYoutubeReply(reply)) { runOnUiThread(() -> sendButton.setEnabled(true)); return; }
+                if (!privateTurn && openYoutubeReply(reply)) { runOnUiThread(() -> setChatSendEnabled(true)); return; }
                 byte[] audio = replyAudio(reply, token);
 
                 runOnUiThread(() -> {
@@ -2185,7 +2623,7 @@ protected void onResume() {
                     });
                 }
             } finally {
-                runOnUiThread(() -> sendButton.setEnabled(true));
+                runOnUiThread(() -> setChatSendEnabled(true));
             }
         }).start();
     }
@@ -2284,10 +2722,10 @@ protected void onResume() {
         }
 
         ChatHistoryStore.append(this, line);
-        chatText.setText(ChatHistoryStore.load(this));
+        renderChatHistory(ChatHistoryStore.load(this));
         if (writtenChatMode) {
             ScrollView scroll = findViewById(R.id.chatScroll);
-            scroll.post(() -> scroll.scrollTo(0, chatText.getHeight()));
+            scroll.post(() -> scroll.scrollTo(0, (scroll.getChildAt(0) == null ? 0 : scroll.getChildAt(0).getHeight())));
         }
     }
 

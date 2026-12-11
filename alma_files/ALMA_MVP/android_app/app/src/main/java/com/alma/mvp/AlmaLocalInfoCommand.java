@@ -71,32 +71,49 @@ public final class AlmaLocalInfoCommand {
         for (String part : parts) {
             if (!isWeatherRequest(part)) continue;
             String city = weatherPlace(part);
-            places.add(city.isEmpty() ? "Belén de Escobar" : city);
+            places.add(city.isEmpty() ? "__ALMA_CURRENT_LOCATION__" : city);
         }
 
         return String.join("\n", places);
     }
 
+
     public static String weatherSummary(String places) {
-        if (places == null || places.trim().isEmpty())
-            return AlmaWakeWeather.todaySummary();
+        return weatherSummary(null, places);
+    }
+
+    public static String weatherSummary(
+            android.content.Context context, String places) {
 
         java.util.List<String> reports =
             new java.util.ArrayList<>();
 
-        for (String city : places.split("\\n")) {
-            String n = Normalizer.normalize(
-                city.toLowerCase(java.util.Locale.ROOT),
-                Normalizer.Form.NFD
-            ).replaceAll("\\p{M}", "").trim();
+        String requested =
+            places == null || places.trim().isEmpty()
+                ? "__ALMA_CURRENT_LOCATION__" : places;
 
-            reports.add(n.equals("belen de escobar")
-                || n.equals("escobar")
-                ? AlmaWakeWeather.todaySummary()
-                : AlmaWakeWeather.todaySummary(city));
+        for (String city : requested.split("\\n")) {
+
+            city = city.trim();
+
+            if (city.isEmpty()) continue;
+
+            if ("__ALMA_CURRENT_LOCATION__".equals(city)) {
+                try {
+                    reports.add(context == null
+                        ? "No pude verificar tu ubicacion actual."
+                        : AlmaLocationResolver.weatherHere(context));
+                } catch (RuntimeException e) {
+                    reports.add(
+                        "No pude consultar el clima de tu ubicacion.");
+                }
+            } else {
+                reports.add(AlmaWakeWeather.todaySummary(city));
+            }
         }
 
         return String.join("\n", reports);
     }
+
 
 }

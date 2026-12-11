@@ -124,10 +124,29 @@ public final class AlmaReadOnlyCoordinator {
                 String savedContext;
                 synchronized (q) {
                     savedContext = q.peekContext();
-                    if (!q.answerIfCurrent(pending, answer)) return null;
+                    if (!q.isCurrent(pending)) return null;
                 }
-                return resumeClarification(context, api, userId, sessionId,
-                    pending, answer, savedContext, token);
+
+                if (answer.length() > 1000)
+                    return "Necesito una respuesta mas breve.";
+
+                if (savedContext == null || savedContext.trim().isEmpty())
+                    return q.answerIfCurrent(pending, answer)
+                        ? "Gracias. Guarde tu respuesta." : null;
+
+                boolean[] completed = {false};
+
+                String result = resumeClarification(
+                    context, api, userId, sessionId,
+                    pending, answer, savedContext, token, completed);
+
+                if (!completed[0])
+                    return result + "\nLa tarea sigue pendiente.";
+
+                if (!q.answerIfCurrent(pending, answer))
+                    return result + "\nNo pude verificar el cierre.";
+
+                return result;
             default: return null;
         }
     }
@@ -141,9 +160,10 @@ public final class AlmaReadOnlyCoordinator {
             String question,
             String response,
             String savedContext,
-            String token) {
+            String token,
+            boolean[] completed) {
 
-        String ack = "Gracias. Guarde tu respuesta.";
+        String ack = "Gracias por aclararlo.";
 
         if (savedContext == null)
             return ack;
@@ -152,10 +172,27 @@ public final class AlmaReadOnlyCoordinator {
             JSONObject data = new JSONObject(savedContext);
             JSONArray previous = data.getJSONArray("plan");
 
-            if (previous.length() != 1
-                    || !"aclaracion".equals(
-                        previous.getJSONObject(0).getString("kind")))
-                return ack + " Falta retomar el plan multiple.";
+            int index = data.optInt("pending_index",
+                previous.length() == 1 ? 0 : -1);
+
+            if (index < 0 || index >= previous.length())
+                return ack + " No pude identificar la tarea pendiente.";
+
+            JSONObject pendingStep = previous.getJSONObject(index);
+
+            if (!"aclaracion".equals(pendingStep.getString("kind")))
+                return ack + " No pude verificar la tarea pendiente.";
+
+            JSONArray otherSteps = new JSONArray();
+
+            for (int i = 0; i < previous.length(); i++) {
+                if (i != index)
+                    otherSteps.put(previous.getJSONObject(i));
+            }
+
+            data.put("plan", new JSONArray().put(pendingStep));
+            data.put("pending_index", 0);
+            data.put("other_steps_context", otherSteps);
 
             data.put("question", question);
             data.put("answer", response);
@@ -164,7 +201,9 @@ public final class AlmaReadOnlyCoordinator {
                 "Retoma exclusivamente la consulta pendiente "
                 + "usando la respuesta como dato contextual. "
                 + "Solo permite consultas de hora y clima. "
-                + "No agregues otras acciones.\n"
+                + "No agregues otras acciones. "
+                + "Resuelve solamente la aclaracion seleccionada. "
+                + "Las otras tareas son contexto, no las repitas.\n"
                 + data.toString(), token, userId, sessionId);
 
             if (revised.length() == 0 || revised.length() > 12)
@@ -179,11 +218,61 @@ public final class AlmaReadOnlyCoordinator {
 
                 if (step.getJSONArray("locations").length() == 0)
                     return ack + " Falta precisar la ubicacion.";
+
+                java.util.function.Function<String, String> key =
+                    value -> java.text.Normalizer.normalize(
+                        value, java.text.Normalizer.Form.NFD)
+                        .replaceAll("\\p{M}+", "")
+                        .toLowerCase(java.util.Locale.ROOT)
+                        .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                        .trim();
+
+                JSONArray locations = step.getJSONArray("locations");
+
+                JSONArray verifiedPrior =
+                    data.optJSONArray("completed_steps");
+
+                if (verifiedPrior == null)
+                    verifiedPrior = otherSteps;
+
+                for (int j = 0; j < verifiedPrior.length(); j++) {
+                    JSONObject previousStep =
+                        verifiedPrior.getJSONObject(j);
+
+                    if (!kind.equals(
+                        previousStep.optString("kind")))
+                        continue;
+
+                    JSONArray previousLocations =
+                        previousStep.optJSONArray("locations");
+
+                    if (previousLocations == null)
+                        continue;
+
+                    for (int x = 0; x < locations.length(); x++) {
+                        for (int y = 0;
+                             y < previousLocations.length(); y++) {
+
+                            String current = key.apply(
+                                locations.getString(x));
+
+                            String prior = key.apply(
+                                previousLocations.getString(y));
+
+                            if (!current.isEmpty() &&
+                                current.equals(prior))
+                                return ack
+                                    + " Detecte una posible repeticion."
+                                    + " La tarea sigue pendiente.";
+                        }
+                    }
+                }
+
             }
 
             return ack + "\n" + executeSteps(context, api,
                 userId, sessionId, revised,
-                data.getString("original"), token);
+                data.getString("original"), token, completed);
 
         } catch (Exception e) {
             return ack + " No pude retomar la consulta.";
@@ -450,11 +539,29 @@ public final class AlmaReadOnlyCoordinator {
             String originalRequest,
             String token) throws Exception {
 
+        return executeSteps(context, api, userId,
+            sessionId, steps, originalRequest, token, null);
+    }
+
+    private static String executeSteps(
+            android.content.Context context,
+            AlmaApiClient api,
+            String userId,
+            String sessionId,
+            JSONArray steps,
+            String originalRequest,
+            String token,
+            boolean[] completed) throws Exception {
+
         List<Callable<AlmaTaskRunner.Result>> tasks =
             new ArrayList<>();
 
         final AlmaRecoveryPolicy recovery =
             new AlmaRecoveryPolicy();
+
+        final JSONArray completedSteps = new JSONArray();
+        final List<Integer> clarificationIndexes =
+            new ArrayList<>();
 
         for (int i = 0; i < steps.length(); i++) {
 
@@ -465,6 +572,26 @@ public final class AlmaReadOnlyCoordinator {
 
                 String kind = step.getString("kind");
                 String request = step.getString("request");
+
+                if ("ubicacion".equals(kind)) {
+
+                    android.location.Location loc =
+                        AlmaLocationResolver.current(context);
+
+                    String locality =
+                        AlmaLocationResolver.describeLocality(
+                            context, loc);
+
+                    if (locality == null)
+                        return new AlmaTaskRunner.Result(
+                            false,
+                            "No pude verificar tu ubicacion actual.");
+
+                    return new AlmaTaskRunner.Result(
+                        true,
+                        "Tu ubicacion aproximada es "
+                            + locality + ".");
+                }
 
                 if ("hora".equals(kind)
                         || "clima".equals(kind)) {
@@ -491,10 +618,20 @@ public final class AlmaReadOnlyCoordinator {
                             String result = recovery.attempt(() ->
                                 "hora".equals(kind)
                                 ? AlmaWorldClock.timeAt(city, Instant.now())
-                                : AlmaWakeWeather.todaySummary(city));
+                                : (city.isEmpty()
+                                    ? AlmaLocationResolver.weatherHere(context)
+                                    : AlmaWakeWeather.todaySummary(city)));
 
-                            if (!AlmaRecoveryPolicy.successful(result))
+                            if (!AlmaRecoveryPolicy.successful(result)
+                                || result == null
+                                || result.trim().isEmpty()) {
                                 complete = false;
+                            } else {
+                                completedSteps.put(new JSONObject()
+                                    .put("kind", kind)
+                                    .put("locations",
+                                        new JSONArray().put(city)));
+                            }
 
                             if (result == null || result.trim().isEmpty())
                                 result = "No obtuve un resultado verificable.";
@@ -542,13 +679,7 @@ public final class AlmaReadOnlyCoordinator {
                             "Conocimiento no disponible", e);
                     }
 
-                    JSONObject taskContext = new JSONObject();
-                    taskContext.put("original", originalRequest);
-                    taskContext.put("plan", steps);
-                    taskContext.put("pending_index", stepIndex);
-
-                    rememberQuestion(context, request,
-                        taskContext.toString());
+                    clarificationIndexes.add(stepIndex);
 
                     return new AlmaTaskRunner.Result(
                         false, request);
@@ -562,8 +693,24 @@ public final class AlmaReadOnlyCoordinator {
 
         StringBuilder answer = new StringBuilder();
 
+        java.util.Set<String> reported =
+            new java.util.LinkedHashSet<>();
+
+
         List<AlmaTaskRunner.Result> results =
             AlmaTaskRunner.execute(tasks);
+
+        for (int index : clarificationIndexes) {
+            JSONObject taskContext = new JSONObject();
+            taskContext.put("original", originalRequest);
+            taskContext.put("plan", steps);
+            taskContext.put("pending_index", index);
+            taskContext.put("completed_steps", completedSteps);
+
+            rememberQuestion(context,
+                steps.getJSONObject(index).getString("request"),
+                taskContext.toString());
+        }
 
         for (int i = 0; i < results.size(); i++) {
 
@@ -573,9 +720,38 @@ public final class AlmaReadOnlyCoordinator {
                 steps.getJSONObject(i).getString("kind"),
                 result.success);
 
-            if (result.text != null)
-                answer.append(result.text)
-                    .append("\n\n");
+            if (result.text != null) {
+                String kind = steps.getJSONObject(i)
+                    .getString("kind");
+
+                if (result.success &&
+                    ("hora".equals(kind) || "clima".equals(kind))) {
+
+                    for (String line : result.text.split("\\n")) {
+                        String value = line.trim();
+
+                        if (!value.isEmpty() &&
+                            reported.add(kind + "|" + value))
+                            answer.append(line).append("\n");
+                    }
+
+                    answer.append("\n");
+
+                } else {
+                    answer.append(result.text)
+                        .append("\n\n");
+                }
+            }
+        }
+
+        if (completed != null) {
+            completed[0] = !results.isEmpty();
+
+            for (AlmaTaskRunner.Result result : results) {
+                completed[0] &= result.success
+                    && result.text != null
+                    && !result.text.trim().isEmpty();
+            }
         }
 
         return answer.toString().trim();

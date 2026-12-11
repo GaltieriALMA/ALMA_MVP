@@ -13,15 +13,9 @@ import java.util.Locale;
 public final class AlmaWakeWeather {
     private AlmaWakeWeather() {}
 
-    private static final String FORECAST_URL =
-            "https://api.open-meteo.com/v1/forecast"
-            + "?latitude=-34.34602&longitude=-58.79442"
-            + "&current=temperature_2m,weather_code"
-            + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-            + "&timezone=America%2FArgentina%2FBuenos_Aires&forecast_days=1";
 
     public static String todaySummary() {
-        return forecast("Belén de Escobar", -34.34602, -58.79442);
+        return "No pude verificar tu ubicacion actual.";
     }
 
     public static String todaySummary(String place) {
@@ -31,27 +25,8 @@ public final class AlmaWakeWeather {
         if (place.matches("(?i)brasil|brazil"))
             return "¿De qué ciudad de Brasil querés saber el clima?";
 
-        HttpURLConnection c = null;
         try {
-            String query = java.net.URLEncoder.encode(place, "UTF-8");
-            c = (HttpURLConnection) new URL(
-                "https://geocoding-api.open-meteo.com/v1/search?name="
-                + query + "&count=10&language=es"
-            ).openConnection();
-            c.setConnectTimeout(7000);
-            c.setReadTimeout(7000);
-
-            StringBuilder data = new StringBuilder();
-            try (BufferedReader r = new BufferedReader(
-                new InputStreamReader(c.getInputStream(),
-                    StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = r.readLine()) != null)
-                    data.append(line);
-            }
-
-            org.json.JSONArray results =
-                new JSONObject(data.toString()).optJSONArray("results");
+            org.json.JSONArray results = com.alma.mvp.AlmaGeoResolver.search(place);
 
             if (results == null || results.length() == 0)
                 return "No encontré esa ciudad: " + place;
@@ -63,7 +38,7 @@ public final class AlmaWakeWeather {
                 long a = city.optLong("population", 0);
                 long b = second.optLong("population", 0);
 
-                if (a < 100000 || a < 10 * Math.max(1, b))
+                if (place.contains(",") || a < 100000 || a < 10 * Math.max(1, b))
                     return "Encontré varias ubicaciones para "
                         + place + ". Indicame también el país o provincia.";
             }
@@ -78,9 +53,24 @@ public final class AlmaWakeWeather {
 
         } catch (Exception e) {
             return "No pude localizar " + place + " en este momento.";
-        } finally {
-            if (c != null) c.disconnect();
         }
+    }
+
+
+    public static String todaySummaryAt(
+            double lat, double lon) {
+
+        if (!Double.isFinite(lat)
+                || !Double.isFinite(lon)
+                || Math.abs(lat) > 90
+                || Math.abs(lon) > 180)
+            return "No pude verificar las coordenadas.";
+
+        lat = Math.round(lat * 100.0) / 100.0;
+        lon = Math.round(lon * 100.0) / 100.0;
+
+        return forecast(
+            "tu ubicacion aproximada", lat, lon);
     }
 
     private static String forecast(String place, double lat, double lon) {
