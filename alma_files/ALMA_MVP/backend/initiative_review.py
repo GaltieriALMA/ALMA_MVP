@@ -4,8 +4,11 @@ from backend.intent_router import memory_context
 
 SCHEMA = {"type": "object", "properties": {
     "action": {"type": "string", "enum": ["silence", "ask", "resolved"]},
-    "question": {"type": "string"}, "evidence": {"type": "string"},
-}, "required": ["action", "question", "evidence"], "additionalProperties": False}
+    "question": {"type": "string"},
+    "evidence": {"type": "string"},
+    "reason": {"type": "string"},
+    "learning_goal": {"type": "string"},
+}, "required": ["action", "question", "evidence", "reason", "learning_goal"], "additionalProperties": False}
 
 INSTRUCTIONS = """Evalua si ALMA tiene una necesidad concreta de informacion o una mejora
 justificada por las experiencias disponibles. No simules curiosidad. El temporizador no
@@ -29,18 +32,66 @@ def review(client, model, pending, last_learning, recent, memories):
     recent = [{"role": m["role"], "content": m["content"][:1500]} for m in recent]
     data = {"pending": pending, "last_learning": last_learning,
             "recent": recent, "memory": memory_context(memories, 16, 6000)}
-    result = client.responses.create(model=model, instructions=INSTRUCTIONS,
+    instructions = INSTRUCTIONS + """
+Para cada nueva iniciativa identifica:
+- reason: necesidad concreta que origina la pregunta.
+- learning_goal: conocimiento que se espera adquirir.
+Cada campo debe tener hasta 220 caracteres.
+No inventes motivaciones de preguntas anteriores.
+Si ya existe una pregunta, conserva su motivo original.
+No cierres automaticamente una pregunta.
+Si no hay una necesidad real, devuelve silence.
+En silence deja todos los campos de texto vacios.
+"""
+    result = client.responses.create(model=model, instructions=instructions,
         input=json.dumps(data, ensure_ascii=False), store=False,
         text={"format": {"type": "json_schema", "name": "alma_initiative_review",
                          "strict": True, "schema": SCHEMA}})
     r = json.loads(result.output_text)
-    silence = {"action": "silence", "question": "", "evidence": ""}
-    action, question, evidence = r.get("action"), r.get("question"), r.get("evidence")
-    if not isinstance(question, str) or not isinstance(evidence, str):
+    silence = {
+        "action": "silence",
+        "question": "",
+        "evidence": "",
+        "reason": "",
+        "learning_goal": ""
+    }
+
+    action = r.get("action")
+    question = r.get("question")
+    reason = r.get("reason")
+    goal = r.get("learning_goal")
+
+    if not all(isinstance(x, str)
+            for x in (question, reason, goal)):
         return silence
-    if action == "ask" and 0 < len(question.strip()) <= 500 and (not pending or question == pending):
-        return {"action": "ask", "question": question.strip(), "evidence": ""}
-    if action == "resolved" and pending and 0 < len(evidence.strip()) <= 1000 and any(
-            m["role"] == "user" and evidence in m["content"] for m in recent):
-        return {"action": "resolved", "question": "", "evidence": evidence}
-    return silence
+
+    question = question.strip()
+    reason = reason.strip()
+    goal = goal.strip()
+
+    if action != "ask" or not 0 < len(question) <= 500:
+        return silence
+
+    if pending:
+        if question != pending:
+            return silence
+        reason = ""
+        goal = ""
+    else:
+        if not (0 < len(reason) <= 220
+                and 0 < len(goal) <= 220):
+            return silence
+
+    motive = (
+        "Motivo: " + reason
+        + "\\nObjetivo de aprendizaje: " + goal
+        if reason and goal else ""
+    )
+
+    return {
+        "action": "ask",
+        "question": question,
+        "evidence": "",
+        "reason": motive,
+        "learning_goal": goal
+    }
