@@ -1,4 +1,3 @@
-
 import os
 import json
 import urllib.request
@@ -6,6 +5,8 @@ import urllib.request
 from backend.study_adapters import (
     request_spec, parse_answer
 )
+
+from backend.study_budget import reserve
 
 MAX_RESPONSE = 262144
 
@@ -57,6 +58,9 @@ def consult(provider, topic, authorized=False):
             headers=headers,
             method="POST"
         )
+
+        if not reserve(provider):
+            return {"status": "budget_blocked"}
 
         opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}),
