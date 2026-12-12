@@ -1,0 +1,18 @@
+{
+  "topic": "Fotosíntesis",
+  "status": "reviewed_manual",
+  "date": "2026-12-11",
+  "notes": [
+    {
+      "knowledge": "La fotosíntesis utiliza dióxido de carbono para fabricar compuestos orgánicos o azúcares.",
+      "provider": "wikipedia",
+      "source": "https://es.wikipedia.org/w/index.php?oldid=176442554"
+    },
+    {
+      "knowledge": "La energía procedente de las reacciones dependientes de la luz permite fabricar glucosa utilizando dióxido de carbono.",
+      "provider": "arizona_state_university",
+      "source": "https://askabiologist.asu.edu/comiendo-la-luz-del-sol"
+    }
+  ],
+  "original_sha256": "afe0f904963f7dc2ed841ef820a0a8ec5cb43bf201dec9c69cc9fda3827d1626"
+}
